@@ -1,0 +1,170 @@
+{
+  "version": 1,
+  "updated_at": "2026-11-29T01:08:48.864889+00:00",
+  "provider_policy": {
+    "daily_call_limits": {
+      "standard": 25,
+      "low_rpd": 6
+    },
+    "low_rpd_models": [
+      "gemini/gemini-3.8-flash"
+    ]
+  },
+  "daily_provider_calls": {
+    "2026-11-28": {
+      "openrouter/openrouter/free": 9
+    },
+    "2026-11-29": {
+      "openrouter/openrouter/free": 10,
+      "gemini/gemini-3.8-flash": 5,
+      "gemini/gemini-3.5-flash-lite": 2
+    }
+  },
+  "total_tokens_spent": 125110,
+  "steps": [
+    {
+      "id": "terrain-slope-curriculum",
+      "title": "Adding terrain and 0..25 degree slope curriculum",
+      "category": "physics",
+      "difficulty": 8,
+      "target_file": "src/hexapod_core/sim/env_omni_hexapod.py",
+      "target_function": "reset",
+      "task": "Add a deterministic terrain curriculum that exercises slopes from 0 to 25 degrees in the omni environment. Preserve the existing command and observation interfaces, make reset options reproducible, and test the slope bounds and reset behavior. Do not change actuator safety limits. Implement all slope/friction curriculum math strictly inline inside reset() (do NOT call any new undefined helper methods on self). Tilt gravity via self.model.opt.gravity = [9.81 * math.sin(rad), 0.0, -9.81 * math.cos(rad)].",
+      "verify_cmd": [
+        "python",
+        "-m",
+        "unittest",
+        "tests.test_omni_env",
+        "-v"
+      ],
+      "max_tokens_budget": 8000,
+      "status": "done",
+      "tokens_spent": 5820,
+      "winning_provider": "openrouter",
+      "audit_provider": null,
+      "notes": "No function diff was produced.",
+      "checkpoint_phase": null,
+      "elo_recorded_provider": "openrouter"
+    },
+    {
+      "id": "imu-tof-step-height",
+      "title": "Adding 11g IMU and ToF step-height hook",
+      "category": "physics",
+      "difficulty": 8,
+      "target_file": "src/hexapod_core/sim/env_omni_hexapod.py",
+      "target_function": "step",
+      "task": "Add a bounded simulation hook for an 11g-range IMU signal and ToF-derived step-height adjustment. Wire build_sensor_observations from src.hexapod_core.sim.sensor_suite inline inside step() with imu_9dof, foot_contacts, tof_clearance, and joint_feedback enabled; use self.np_random for deterministic, injectable sensor noise. Derive a bounded auto_step_height_scale from tof_clearance and apply it without changing the 33-value observation or action interfaces. Preserve EVERY existing local variable and calculation in step() unchanged, especially smooth_res and the action-smoothing math (retain cpg_target and any other existing locals if present). Keep all torque and termination guards intact, do not call undefined helper methods on self, and do not alter actuator safety limits. Call build_sensor_observations using its EXACT signature (model, data, prev_action, clock_phase, active_sensors=None, rng=None) (pass active_sensors=['imu_9dof', 'foot_contacts', 'tof_clearance', 'joint_feedback'], NEVER keyword arguments like imu_9dof=...).",
+      "verify_cmd": [
+        "python",
+        "-m",
+        "unittest",
+        "tests.test_omni_env",
+        "-v"
+      ],
+      "max_tokens_budget": 18000,
+      "status": "done",
+      "tokens_spent": 11110,
+      "winning_provider": "openrouter",
+      "audit_provider": null,
+      "notes": "No function diff was produced.",
+      "checkpoint_phase": null,
+      "elo_recorded_provider": "openrouter"
+    },
+    {
+      "id": "omni-rough-terrain-benchmark",
+      "title": "Benchmarking omni control on rough terrain",
+      "category": "architecture",
+      "difficulty": 7,
+      "target_file": "src/hexapod_core/sim/omni_judge.py",
+      "target_function": "run_omni_evaluation",
+      "task": "Extend the deterministic omni benchmark to cover rough terrain and slope cases alongside its current command modes. Preserve seeded reproducibility, report comparable tracking and torque metrics, and keep the existing policy interface unchanged. CRITICAL: Output ONLY the raw Python function (or exact SEARCH/REPLACE block) immediately with ZERO thinking preamble or prose so it does not truncate.",
+      "verify_cmd": [
+        "python",
+        "-m",
+        "unittest",
+        "tests.test_omni_judge",
+        "-v"
+      ],
+      "max_tokens_budget": 25000,
+      "status": "done",
+      "tokens_spent": 17249,
+      "winning_provider": "openrouter",
+      "audit_provider": null,
+      "notes": "Blocked: Sandbox validation failed: Expected SEARCH/REPLACE patch, got: 'We need to implement one atomic function replacement for this roadmap step. The task: extend deterministic omni benchmark to cover rough terrain and slope cases'; No function diff was produced.",
+      "unlock": true,
+      "checkpoint_phase": null,
+      "elo_recorded_provider": "openrouter"
+    },
+    {
+      "id": "chassis-co-design-sweep",
+      "title": "Exploring a bounded chassis co-design sweep",
+      "category": "architecture",
+      "difficulty": 9,
+      "target_file": "tools/night_arena.py",
+      "target_function": "_suggest_params",
+      "task": "Design a reproducible, bounded Optuna sweep for chassis co-design parameters. Verify that every suggested parameter is consumed by the environment and benchmark before retaining it; do not add unused search dimensions, alter actuator safety limits, or claim a completed sweep without deterministic tests. CRITICAL: Output ONLY the raw Python function (or exact SEARCH/REPLACE block) immediately with ZERO thinking preamble or prose so it does not truncate.",
+      "verify_cmd": [
+        "python",
+        "-m",
+        "unittest",
+        "tests.test_night_arena",
+        "-v"
+      ],
+      "max_tokens_budget": 25000,
+      "status": "done",
+      "tokens_spent": 16901,
+      "winning_provider": "openrouter",
+      "audit_provider": "gemini",
+      "notes": "Paused for retry: No eligible provider/model for review at difficulty 9: groq/llama-3.3-70b-versatile: cooling down until 2026-11-29T22:57:28.347061+00:00; groq/qwen-2.5-coder-32b: cooling down until 2026-11-29T22:57:28.347061+00:00; deepseek/deepseek-chat: cooling down until 2026-11-29T22:54:41.881470+00:00; deepseek/deepseek-reasoner: cooling down until 2026-11-29T22:54:41.881470+00:00; mistral/; Audited by gemini; rejected improvement: Patch must replace the complete requested function only..",
+      "checkpoint_phase": null,
+      "elo_recorded_provider": "openrouter"
+    },
+    {
+      "id": "boost-omni-yaw-and-reverse",
+      "title": "Boost differential yaw gain and reverse amplitude in CPG base",
+      "category": "physics",
+      "difficulty": 8,
+      "target_file": "src/hexapod_core/sim/env_omni_hexapod.py",
+      "target_function": "compute_omni_cpg_base",
+      "task": "Increase differential left/right coxa yaw swing gain for wz commands (reducing in_place_yaw tracking error from 0.82 rad/s toward <0.15 rad/s) and balance reverse vx amplitude while keeping all joint limits and actuator safety caps intact. Return the COMPLETE updated def function (do NOT use SEARCH/REPLACE markers).",
+      "verify_cmd": [
+        "python",
+        "-m",
+        "unittest",
+        "tests.test_omni_env",
+        "-v"
+      ],
+      "max_tokens_budget": 30000,
+      "status": "done",
+      "tokens_spent": 4738,
+      "winning_provider": "openrouter",
+      "audit_provider": "gemini",
+      "notes": "Audited by gemini; rejected improvement: Patch must replace the complete requested function only..",
+      "checkpoint_phase": null,
+      "elo_recorded_provider": "openrouter"
+    },
+    {
+      "id": "add-slope-and-rough-trials-to-judge",
+      "title": "Add slope_15deg and rough_slippery trials to omni_judge",
+      "category": "architecture",
+      "difficulty": 8,
+      "target_file": "src/hexapod_core/sim/omni_judge.py",
+      "target_function": "run_omni_evaluation",
+      "task": "Append two deterministic evaluation trials to run_omni_evaluation: 'slope_15deg' (15-degree pitch climb) and 'rough_slippery' (low friction 0.7 + micro-bumps), reporting the exact same tracking and torque metrics alongside the 5 flat-ground modes. Return the COMPLETE updated def function (do NOT use SEARCH/REPLACE markers). CRITICAL: run_omni_evaluation MUST end with 'return results' (returning the list of trial dicts) and preserve all existing trial names expected by tests.test_omni_judge.",
+      "verify_cmd": [
+        "python",
+        "-m",
+        "unittest",
+        "tests.test_omni_judge",
+        "-v"
+      ],
+      "max_tokens_budget": 35000,
+      "status": "in_progress",
+      "unlock": true,
+      "tokens_spent": 26920,
+      "winning_provider": null,
+      "audit_provider": null,
+      "notes": "Paused for retry: No model succeeded: gemini: No provider succeeded: gemini: Provider returned HTTP 429.; gemini: No provider succeeded: gemini is cooling down; gemini: No provider succeeded: gemini is cooling down; gemini: No provider succeeded: gemini is cooling down; openrouter: No provider succeeded: openrouter: Provider response did not contain a text answer.; Paused at token budget: Cannot call openrouter/openrouter/free: prompt reserve needs at least 4158 tokens (including one output token); remaining step budget is 3287 and remaining session budget is 51747.; Paused for retry: No model succeeded: openrouter: No provider succeeded: openrouter: Provider response did not contain a text answer."
+    }
+  ]
+}

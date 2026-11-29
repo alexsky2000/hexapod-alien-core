@@ -1,0 +1,15 @@
+[build-system]
+requires = ["setuptools>=68.0"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "hexapod-core"
+version = "0.1.0"
+requires-python = ">=3.10"
+dependencies = ["gymnasium[mujoco]", "numpy", "optuna", "stable-baselines3"]
+
+[project.optional-dependencies]
+hil = ["mpremote>=1.24", "pyserial>=3.5"]
+
+[tool.setuptools.packages.find]
+where = ["src"]

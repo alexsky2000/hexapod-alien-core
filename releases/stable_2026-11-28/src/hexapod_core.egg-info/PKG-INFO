@@ -1,0 +1,11 @@
+Metadata-Version: 2.4
+Name: hexapod-core
+Version: 0.1.0
+Requires-Python: >=3.10
+Requires-Dist: gymnasium[mujoco]
+Requires-Dist: numpy
+Requires-Dist: optuna
+Requires-Dist: stable-baselines3
+Provides-Extra: hil
+Requires-Dist: mpremote>=1.24; extra == "hil"
+Requires-Dist: pyserial>=3.5; extra == "hil"

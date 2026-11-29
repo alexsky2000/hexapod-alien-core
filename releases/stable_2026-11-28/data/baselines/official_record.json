@@ -1,0 +1,24 @@
+{
+  "session_id": "20261127_155922_d31c0e1d",
+  "best_trial": "trial_11",
+  "distilled_trial": "distilled_student",
+  "score": 51.34,
+  "distilled_score": 50.46,
+  "dist_avg_cm": 87.9,
+  "drift_final_avg_cm": 3.8,
+  "yaw_avg_deg": 5.4,
+  "mg90s_avg_pct": 45.5,
+  "mg90s_peak_pct": 100.0,
+  "obs_dim": 29,
+  "act_dim": 18,
+  "control_hz": 50,
+  "best_config": {
+    "bumps": false,
+    "clock_hz": 1.8,
+    "lr": 0.0004,
+    "residual_scale": 0.14,
+    "smooth_pen": 0.2,
+    "y_pen": 1.5,
+    "yaw_pen": 2.5
+  }
+}

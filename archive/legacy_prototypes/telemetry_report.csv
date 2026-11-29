@@ -1,0 +1,3 @@
+Mode,Distance_10s_cm,Vitesse_cm_s,Derive_Y_cm,Hauteur_Moy_cm,Charge_MG90S_Moy_%,Charge_MG90S_Max_%,Tremblement_Cam_rad_s,Statut
+1_CPG_Pur_Sans_IA,69.5,6.95,0.3,7.13,44.0,54.6,0.149,Complet (10.0s)
+2_CPG_Plus_IA_Residuelle,99.5,9.95,25.7,7.01,49.7,69.2,0.194,Complet (10.0s)

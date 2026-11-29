@@ -1,0 +1,119 @@
+# Live Repo Map (Auto-Generated)
+
+- `.agent_cache.json`
+- `.env`
+- `.github/copilot-instructions.md`
+- `.gitignore`
+- `.router_cooldown.json`
+- `.vscode/mcp.json`
+- `data/baselines/official_record.json`
+- `DECISIONS.md`
+- `firmware/driver_mg90s_pico2w.cpp` -> bool init(const SafetyLimits& limits) override, bool setJointTarget(const JointCommand& cmd, uint32_t now_ms) override, emergencyStop("watchdog_timeout"), const float pos = std::clamp(cmd.position_rad, limits_.min_pos_rad, limits_.max_pos_rad), const float vel = std::clamp(std::fabs(cmd.velocity_rad_s), 0.0f, limits_.max_vel_rad_s), const float tau = std::clamp(std::fabs(cmd.torque_nm), 0.0f, limits_.max_torque_nm), (void)pos; (void)vel; (void)tau, void emergencyStop(const char* reason) override
+- `firmware/hal_actuator.h` -> virtual ~IActuatorBus() = default, virtual bool init(const SafetyLimits& limits) = 0, virtual bool setJointTarget(const JointCommand& cmd, uint32_t now_ms) = 0, virtual void emergencyStop(const char* reason) = 0
+- `firmware/pico_champion_cpp/CMakeLists.txt`
+- `firmware/pico_champion_cpp/main.cpp` -> void infer(const Observation& observation, Action& action) noexcept, hidden0[row] = std::tanh(total), hidden1[row] = std::tanh(total), action[row] = total < -1.0f ? -1.0f : (total > 1.0f ? 1.0f : total), const float phase = std::atan2(observation[25], observation[26]), const float ramp = std::fmin(1.0f, static_cast<float>(tick) * kControlDt / 0.4f), 2.0f * (qw * qz + qx * qy),, 1.0f - 2.0f * (qy * qy + qz * qz)
+- `firmware/pico_hil_node.py` -> def predict_residual, def _native_if_available, def _parse_observation, def _format_action, def run
+- `LESSONS_LEARNED.md`
+- `pyproject.toml`
+- `ROADMAP.json`
+- `runs/ai_failures.json`
+- `runs/ai_leaderboard.json`
+- `runs/dashboard.html`
+- `runs/focused_reflex_20261128/models/trial_01.zip`
+- `runs/focused_reflex_20261128/models/trial_02.zip`
+- `runs/focused_reflex_20261128/models/trial_03.zip`
+- `runs/focused_reflex_20261128/models/trial_04.zip`
+- `runs/focused_reflex_20261128/models/trial_05.zip`
+- `runs/focused_reflex_20261128/models/trial_06.zip`
+- `runs/focused_reflex_20261128/models/trial_07.zip`
+- `runs/focused_reflex_20261128/models/trial_08.zip`
+- `runs/focused_reflex_20261128/models/trial_09.zip`
+- `runs/focused_reflex_20261128/models/trial_10.zip`
+- `runs/focused_reflex_20261128/models/trial_11.zip`
+- `runs/focused_reflex_20261128/models/trial_12.zip`
+- `runs/focused_reflex_20261128/models/trial_13.zip`
+- `runs/focused_reflex_20261128/models/trial_14.zip`
+- `runs/focused_reflex_20261128/models/trial_15.zip`
+- `runs/focused_reflex_20261128/models/trial_16.zip`
+- `runs/focused_reflex_20261128/search_judge/focused_reflex_search/eval_per_seed.csv`
+- `runs/focused_reflex_20261128/search_judge/focused_reflex_search/summary.csv`
+- `runs/focused_reflex_20261128/study.sqlite3`
+- `runs/focused_reflex_20261128/verification.csv`
+- `runs/focused_reflex_20261128/verification_judge/focused_candidate/eval_per_seed.csv`
+- `runs/focused_reflex_20261128/verification_judge/focused_candidate/summary.csv`
+- `runs/focused_reflex_20261128/verification_judge/trial_60/eval_per_seed.csv`
+- `runs/focused_reflex_20261128/verification_judge/trial_60/summary.csv`
+- `runs/focused_reflex_20261128/verification_summary.json`
+- `runs/night_champion/distilled_judge/pico_distilled_champion/eval_per_seed.csv`
+- `runs/night_champion/distilled_judge/pico_distilled_champion/summary.csv`
+- `runs/night_champion/judge/night_arena/eval_per_seed.csv`
+- `runs/night_champion/judge/night_arena/summary.csv`
+- `runs/night_champion/models/20261128T054718_trial_0008.zip`
+- `runs/night_champion/models/20261128T054718_trial_0010.zip`
+- `runs/night_champion/models/20261128T054718_trial_0036.zip`
+- `runs/night_champion/models/20261128T054718_trial_0060.zip`
+- `runs/night_champion/models/20261128T054718_trial_0062.zip`
+- `runs/night_champion/models/20261128T054718_trial_0081.zip`
+- `runs/night_champion/models/20261128T054718_trial_0200.zip`
+- `runs/night_champion/models/20261128T054718_trial_0223.zip`
+- `runs/night_champion/models/20261128T054718_trial_0225.zip`
+- `runs/night_champion/models/20261128T054718_trial_0232.zip`
+- `runs/night_champion/NIGHT_INSIGHTS.md`
+- `runs/night_champion/night_telemetry.csv`
+- `runs/night_champion/optuna.sqlite3`
+- `runs/night_champion/optuna_study.db`
+- `runs/omni_sanity/omni_sanity.zip`
+- `runs/variant_b/eval_per_seed.csv`
+- `runs/variant_b/models/variant_b_600k_20261128T045838Z.zip`
+- `runs/variant_b/models/variant_b_600k_20261128T050503Z.zip`
+- `runs/variant_b/models/variant_b_600k_20261128T050847Z.zip`
+- `runs/variant_b/models/variant_b_600k_20261128T051159Z.zip`
+- `runs/variant_b/models/variant_b_600k_20261128T051741Z.zip`
+- `runs/variant_b/models/variant_b_600k_20261128T052036Z.zip`
+- `runs/variant_b/models/variant_b_600k_20261128T052538Z.zip`
+- `runs/variant_b/summary.csv`
+- `src/hexapod_core/__init__.py`
+- `src/hexapod_core/policies/__init__.py`
+- `src/hexapod_core/policies/base.py` -> class ResidualPolicy, def predict_residual
+- `src/hexapod_core/policies/pico_champion.py` -> class PicoChampionPolicy, def predict_residual, def predict
+- `src/hexapod_core/policies/pico_distilled_champion.py` -> class PicoDistilledChampionPolicy, def predict_residual, def predict
+- `src/hexapod_core/sim/__init__.py`
+- `src/hexapod_core/sim/benchmark_arena.py` -> def load_baseline, def evaluate_policy
+- `src/hexapod_core/sim/controller_variants.py` -> class ControllerVariant, def phase_offsets_rad, def make_env
+- `src/hexapod_core/sim/env_hexapod.py` -> def build_hexapod_xml, def compute_cpg_base, class HexapodResidualEnv, def __init__, def _get_obs, def reset, def step
+- `src/hexapod_core/sim/env_omni_hexapod.py` -> def _validate_command, def compute_omni_cpg_base, class OmniHexapodEnv, def __init__, def _get_obs, def set_command, def _sample_command, def reset
+- `src/hexapod_core/sim/hexapod_mg90s.xml`
+- `src/hexapod_core/sim/official_judge.py` -> def _append_csv, def _yaw_from_qpos, def run_official_evaluation
+- `src/hexapod_core/sim/omni_judge.py` -> def run_omni_evaluation, def main
+- `src/hexapod_core/sim/sensor_suite.py` -> def build_sensor_observations
+- `src/hexapod_core.egg-info/dependency_links.txt`
+- `src/hexapod_core.egg-info/PKG-INFO`
+- `src/hexapod_core.egg-info/requires.txt`
+- `src/hexapod_core.egg-info/SOURCES.txt`
+- `src/hexapod_core.egg-info/top_level.txt`
+- `tests/test_ai_router.py` -> class AIRouterTests, def test_patch_parser_accepts_fenced_exact_blocks_and_full_functions, def test_full_function_patch_replaces_only_the_requested_function, def test_apply_and_validate_support_indented_class_methods, def test_exact_patch_preserves_windows_line_endings, def test_reasoning_response_is_used_when_content_is_empty, def test_successful_request_records_usage_tokens, def fake_request
+- `tests/test_autonomous_loop.py` -> class AutonomousLoopTests, def setUp, def tearDown, def _step, def _write_roadmap, def _selector, def _valid_candidate, def _ok_command
+- `tests/test_controller_variants.py` -> class ControllerVariantTests, def test_cpg_phase_offsets_preserve_action_shape_and_default_gait, def test_cpg_rejects_invalid_phase_offsets, def test_per_joint_residual_scale_limits_hip_steering, def test_per_joint_residual_scale_requires_18_finite_values, def test_yaw_kp_applies_opposite_hip_bias_by_side, def test_torque_limiter_caps_leg_actuator_force, def test_variants_keep_reference_policy_interface
+- `tests/test_hil_tools.py` -> def _load_firmware_module, class HilToolsTests, def setUpClass, def test_embedded_firmware_weights_match_champion_in_radians, def test_firmware_rejects_malformed_and_non_finite_observations, def test_dashboard_summarizes_progress_load_and_failures, def test_champion_viewer_uses_policy_config_and_optional_bumps
+- `tests/test_night_arena.py` -> class NightArenaTests, def test_trial_hip_ratio_scales_only_hip_residuals, def test_curriculum_uses_explicit_two_thirds_flat_split, def test_trial_variant_can_enable_bumps_for_fine_tuning, def test_pruning_keeps_only_ten_highest_scoring_admissible_models, def test_stop_flag_requests_exit_after_current_trial, def test_low_disk_space_requests_safe_stop_at_five_gigabytes, def test_stop_callback_finishes_current_trial_then_stops
+- `tests/test_official_judge.py` -> class ZeroPolicy, def predict, class OfficialJudgeTests, def test_runs_ten_deterministic_scenarios_and_writes_csv, def make_env, def test_rejects_empty_scenarios
+- `tests/test_omni_env.py` -> class OmniHexapodEnvTests, def test_observation_commands_and_exact_torque_cap, def test_cpg_modulates_direction_and_scales_swing_lift, def test_episode_samples_all_commands_deterministically_and_is_not_shortened, def test_rejects_out_of_range_commands
+- `tests/test_omni_judge.py` -> class ZeroPolicy, def predict, class RecordingPolicy, def __init__, def predict, class OmniJudgeTests, def test_runs_five_reproducible_modes_and_checks_both_turn_directions, def test_direction_switch_is_visible_to_policy_on_first_switched_step
+- `tools/ai_router.py` -> class RouterError, def load_env, def _read_json, def _write_json, def _function_complexity, def _file_metrics, def score_difficulty, def _domain
+- `tools/arena_failsafe.py` -> def stop_reason, def write_status, class StopState, def __init__, def poll, class TrialProgressCallback, def __init__, def _on_step
+- `tools/auto_debate.py` -> def consult, def main
+- `tools/auto_fix.py` -> def extract_target_from_traceback, def repair_runtime_error, def main
+- `tools/autonomous_loop.py` -> class TokenBudgetExceeded, class RoadmapError, def _read_json, def _write_json, def _today, def _validate_roadmap, def load_roadmap, def _safe_target
+- `tools/daily_release.py` -> def scan_overlaps, def _choose_target, def _council_prompt, def _run_pytest, def _snapshot_release, def consolidate, def main
+- `tools/focused_reflex_study.py` -> def _config_for_trial, def _train_trial, def _stop_after_current_trial, def _seed_evaluations, def _summary_by_policy, def _candidate_rank, def _top_five_study, def _previous_distilled_score
+- `tools/mcp_bridge.py` -> def call_llm, def send
+- `tools/night_arena.py` -> def _suggest_params, def _variant_for_params, def _curriculum_steps, def _make_env, def _append_telemetry, def _prune_models, def _linear_layers, def _model_weights
+- `tools/run_hil_benchmark.py` -> class MpremoteError, def _find_port, def _mpremote, def _device_has_module, def _read_until, def _read_response, def _verify_watchdog_reset, def _observations
+- `tools/sensor_ablation.py` -> def run_sensor_ablation
+- `tools/smart_agent.py` -> class PatchError, def _check_frozen_path, def _safe_path, def _function_node, def extract_context, def parse_exact_patch, def apply_function_patch, def _copy_project
+- `tools/train_omni_sanity.py` -> def train, def main
+- `tools/update_map.py`
+- `tools/verify_cpp_champion.py` -> def _vcvars_path, def _compile, def _observations, def _expected_pulses, def _run_host_tests, def _run_benchmark, def main
+- `tools/verify_setup.py` -> def check
+- `tools/watch_arena.py` -> def _read_rows, def _read_status, def _all_statuses, def _all_trial_rows, def _number, def _snapshot, def _display_value, def _render
+- `tools/watch_champion.py` -> def _make_environment, def _watch, def main
