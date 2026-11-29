@@ -70,6 +70,71 @@ class AIRouterTests(unittest.TestCase):
                 "def after():\n    return 2\n",
             )
 
+    def test_missing_module_function_is_appended(self):
+        with tempfile.TemporaryDirectory() as temporary:
+            target = Path(temporary) / "sample.py"
+            target.write_text("def existing():\n    return 0\n", encoding="utf-8")
+            patch = "```python\ndef added(value):\n    return value\n```"
+            apply_function_patch(temporary, "sample.py", "added", patch)
+            self.assertEqual(
+                target.read_text(encoding="utf-8"),
+                "def existing():\n    return 0\n\n"
+                "def added(value):\n    return value\n",
+            )
+
+    def test_missing_test_method_is_appended_to_its_class(self):
+        with tempfile.TemporaryDirectory() as temporary:
+            target = Path(temporary) / "tests" / "test_sample.py"
+            target.parent.mkdir(parents=True, exist_ok=True)
+            target.write_text(
+                "import unittest\n\n"
+                "class TestSample(unittest.TestCase):\n"
+                "    def test_existing(self):\n"
+                "        self.assertTrue(True)\n",
+                encoding="utf-8",
+            )
+            signature = "def test_added(self) -> None:"
+            context = smart_agent.extract_context(
+                target,
+                "test_added",
+                target_class="TestSample",
+                target_signature=signature,
+            )
+            self.assertIn("def test_added(self) -> None:", context["function"])
+            patch = (
+                "<<<<<<< SEARCH\n"
+                "def test_added(self) -> None:\n"
+                "    pass\n"
+                "=======\n"
+                "def test_added(self) -> None:\n"
+                "    self.assertTrue(True)\n"
+                ">>>>>>> REPLACE"
+            )
+            with mock.patch(
+                "tools.smart_agent._run_validation", return_value=(True, "valid")
+            ):
+                result = validate_candidate(
+                    temporary,
+                    "tests/test_sample.py",
+                    "test_added",
+                    patch,
+                    target_class="TestSample",
+                )
+            self.assertTrue(result["passed"])
+            apply_function_patch(
+                temporary,
+                "tests/test_sample.py",
+                "test_added",
+                patch,
+                target_class="TestSample",
+            )
+            content = target.read_text(encoding="utf-8")
+            self.assertIn(
+                "    def test_added(self) -> None:\n"
+                "        self.assertTrue(True)\n",
+                content,
+            )
+
     def test_apply_and_validate_support_indented_class_methods(self):
         original = (
             "class DummyEnv:\n"
@@ -107,7 +172,7 @@ class AIRouterTests(unittest.TestCase):
             with self.subTest(expected=expected), tempfile.TemporaryDirectory() as temporary:
                 root = Path(temporary)
                 target = root / "src" / "sample.py"
-                target.parent.mkdir()
+                target.parent.mkdir(parents=True, exist_ok=True)
                 target.write_text(original, encoding="utf-8")
                 apply_function_patch(root, "src/sample.py", "reset", patch)
                 changed = target.read_text(encoding="utf-8")
@@ -168,9 +233,18 @@ class AIRouterTests(unittest.TestCase):
                         cooldown_path=root / "cooldowns.json",
                         request_fn=fake_request,
                     )
-                    self.assertEqual(router.ask("prompt", "context", 1), "answer")
+                    self.assertEqual(
+                        router.ask(
+                            "prompt",
+                            "context",
+                            1,
+                            preferred_provider="groq",
+                            preferred_model="openai/gpt-oss-120b",
+                        ),
+                        "answer",
+                    )
             self.assertEqual(
-                _USAGE_STATS[("groq", "llama-3.3-70b-versatile")],
+                _USAGE_STATS[("groq", "openai/gpt-oss-120b")],
                 {
                     "calls": 1,
                     "prompt_tokens": 13,
@@ -397,21 +471,31 @@ class AIRouterTests(unittest.TestCase):
                         "os.environ",
                         {"GROQ_API_KEY": "test-groq", "MISTRAL_API_KEY": "test-mistral"},
                         clear=True,
-                    ):
+                    ), mock.patch("tools.ai_router.load_env", return_value={}):
                         router = AIRouter(
                             cache_path=root / "cache-{}.json".format(status),
                             cooldown_path=cooldown_file,
                             request_fn=fake_request,
                         )
-                        self.assertEqual(router.ask("first", difficulty=2), "fallback")
+                        self.assertEqual(
+                            router.ask(
+                                "first", difficulty=2, preferred_provider="groq"
+                            ),
+                            "fallback",
+                        )
                         cooldown = json.loads(cooldown_file.read_text(encoding="utf-8"))["groq"]
                         self.assertGreater(cooldown, time.time() + 23 * 60 * 60)
-                        self.assertEqual(router.ask("second", difficulty=2), "fallback")
+                        self.assertEqual(
+                            router.ask(
+                                "second", difficulty=2, preferred_provider="groq"
+                            ),
+                            "fallback",
+                        )
                     self.assertEqual(sum("groq.com" in url for url in calls), 1)
 
     def test_mujoco_hard_tasks_route_to_reasoning_model(self):
         self.assertEqual(_domain("MuJoCo physics runtime failure"), "physics")
-        self.assertEqual(_provider_candidates(2, "code")[0], ("groq", "llama-3.3-70b-versatile"))
+        self.assertEqual(_provider_candidates(2, "code")[0], ("groq", "openai/gpt-oss-120b"))
         self.assertEqual(
             _provider_candidates(9, "physics")[0],
             ("deepseek", "deepseek-reasoner"),
@@ -542,8 +626,10 @@ class AIRouterTests(unittest.TestCase):
                 return {"choices": [{"message": {"content": "fallback answer"}}]}
 
             with mock.patch.dict(
-                "os.environ", {"GROQ_API_KEY": "test-groq", "MISTRAL_API_KEY": "test-mistral"}
-            ):
+                "os.environ",
+                {"GROQ_API_KEY": "test-groq", "MISTRAL_API_KEY": "test-mistral"},
+                clear=True,
+            ), mock.patch("tools.ai_router.load_env", return_value={}):
                 router = AIRouter(
                     cache_path=root / "cache.json",
                     cooldown_path=root / "cooldowns.json",
@@ -556,11 +642,129 @@ class AIRouterTests(unittest.TestCase):
             self.assertGreater(cooldowns["groq"], 0)
             self.assertEqual(router.calls, 2)
 
+    def test_available_provider_candidates_follow_model_elo(self):
+        with tempfile.TemporaryDirectory() as temporary:
+            root = Path(temporary)
+            leaderboard = root / "leaderboard.json"
+            leaderboard.write_text(json.dumps({
+                "models_by_id": {
+                    "groq/openai/gpt-oss-120b": {"rating": 900},
+                    "mistral/codestral-latest": {"rating": 1400},
+                }
+            }), encoding="utf-8")
+            requests = []
+
+            def fake_request(url, payload, headers, timeout):
+                requests.append(url)
+                return {"choices": [{"message": {"content": "answer"}}]}
+
+            with mock.patch.dict(
+                "os.environ",
+                {"GROQ_API_KEY": "test-groq", "MISTRAL_API_KEY": "test-mistral"},
+                clear=True,
+            ), mock.patch("tools.ai_router.load_env", return_value={}):
+                router = AIRouter(
+                    cache_path=root / "cache.json",
+                    cooldown_path=root / "cooldowns.json",
+                    leaderboard_path=leaderboard,
+                    request_fn=fake_request,
+                )
+                self.assertEqual(
+                    router.ask(
+                        "prompt",
+                        difficulty=2,
+                        candidate_override=[
+                            ("groq", "openai/gpt-oss-120b"),
+                            ("mistral", "codestral-latest"),
+                        ],
+                    ),
+                    "answer",
+                )
+            self.assertIn("mistral.ai", requests[0])
+
+    def test_router_fails_over_across_nine_provider_candidates(self):
+        self.assertIn(
+            ("openai", "gpt-4o-mini"),
+            _provider_candidates(2, "code"),
+        )
+        candidates = [
+            ("groq", "openai/gpt-oss-120b"),
+            ("mistral", "codestral-latest"),
+            ("deepseek", "deepseek-chat"),
+            ("gemini", "gemini-3.5-flash-lite"),
+            ("openai", "gpt-4o-mini"),
+            ("openrouter", "openrouter/free"),
+            ("github", "gpt-4o-mini"),
+            ("nvidia", "qwen/qwen2.5-coder-32b-instruct"),
+            ("sambanova", "Qwen2.5-Coder-32B-Instruct"),
+        ]
+        keys = {
+            "GROQ_API_KEY": "groq",
+            "MISTRAL_API_KEY": "mistral",
+            "DEEPSEEK_API_KEY": "deepseek",
+            "GEMINI_API_KEY": "gemini",
+            "OPENAI_API_KEY": "openai",
+            "OPENROUTER_API_KEY": "openrouter",
+            "GITHUB_TOKEN": "github",
+            "NVIDIA_API_KEY": "nvidia",
+            "SAMBANOVA_API_KEY": "sambanova",
+        }
+        with tempfile.TemporaryDirectory() as temporary:
+            root = Path(temporary)
+            requests = []
+
+            def fake_request(url, payload, headers, timeout):
+                requests.append(url)
+                if len(requests) < len(candidates):
+                    raise urllib.error.HTTPError(url, 429, "rate limit", {}, None)
+                return {"choices": [{"message": {"content": "last provider"}}]}
+
+            with mock.patch.dict("os.environ", keys, clear=True), mock.patch(
+                "tools.ai_router.load_env", return_value={}
+            ):
+                router = AIRouter(
+                    cache_path=root / "cache.json",
+                    cooldown_path=root / "cooldowns.json",
+                    leaderboard_path=root / "leaderboard.json",
+                    request_fn=fake_request,
+                )
+                self.assertEqual(
+                    router.ask("prompt", candidate_override=candidates),
+                    "last provider",
+                )
+            self.assertEqual(len(requests), 9)
+
+    def test_empty_provider_output_is_cooled_down(self):
+        with tempfile.TemporaryDirectory() as temporary:
+            root = Path(temporary)
+            with mock.patch.dict(
+                "os.environ", {"GROQ_API_KEY": "test-groq"}, clear=True
+            ), mock.patch("tools.ai_router.load_env", return_value={}):
+                router = AIRouter(
+                    cache_path=root / "cache.json",
+                    cooldown_path=root / "cooldowns.json",
+                    leaderboard_path=root / "leaderboard.json",
+                    request_fn=lambda *args, **kwargs: {"choices": []},
+                )
+                with self.assertRaisesRegex(RouterError, "text answer"):
+                    router.ask(
+                        "prompt",
+                        difficulty=2,
+                        candidate_override=[
+                            ("groq", "openai/gpt-oss-120b")
+                        ],
+                    )
+            cooldown = json.loads(
+                (root / "cooldowns.json").read_text(encoding="utf-8")
+            )["groq"]
+            self.assertGreater(cooldown, time.time())
+            self.assertLessEqual(cooldown - time.time(), 60)
+
     def test_failed_sandbox_candidate_never_changes_original_file(self):
         with tempfile.TemporaryDirectory() as temporary:
             root = Path(temporary)
             target = root / "src" / "sample.py"
-            target.parent.mkdir()
+            target.parent.mkdir(parents=True, exist_ok=True)
             original = "def answer():\n    return 1\n"
             target.write_text(original, encoding="utf-8")
             patch = (
@@ -574,6 +778,40 @@ class AIRouterTests(unittest.TestCase):
                 result = validate_candidate(root, "src/sample.py", "answer", patch)
             self.assertFalse(result["passed"])
             self.assertEqual(target.read_text(encoding="utf-8"), original)
+
+
+    def test_submodel_route_falls_back_to_different_model_in_same_family(self):
+        alternative = {
+            "provider": "openrouter",
+            "model": "alternative-model",
+            "family": "qwen",
+            "rating": 1000,
+            "latency_rank": 4,
+        }
+        router = AIRouter()
+
+        def submodels(category, exclude_family=None):
+            if exclude_family:
+                return []
+            return [
+                {
+                    "provider": "openrouter",
+                    "model": "writer-model",
+                    "family": "qwen",
+                    "rating": 1000,
+                    "latency_rank": 5,
+                },
+                alternative,
+            ]
+
+        with mock.patch.object(router, "submodels", side_effect=submodels):
+            selected = router.route_submodel(
+                "review",
+                exclude_family="qwen",
+                fallback_to_same_family=True,
+                exclude_model=("openrouter", "writer-model"),
+            )
+        self.assertEqual(selected, alternative)
 
 
 if __name__ == "__main__":

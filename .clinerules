@@ -1,0 +1,1 @@
+"Always use the hexapod-free-swarm MCP tools (swarm_decompose, swarm_delegate, swarm_audit, swarm_status) to delegate sub-tasks and cross-audit changes with our free models. Never modify pico_champion.py, official_judge.py, runs/omni_v14/omni_v14.zip, or the 84.5% MG90S torque cap. Always verify changes with .\.venv\Scripts\python.exe -m unittest discover -s tests -v."

@@ -56,28 +56,68 @@ def _safe_path(root, relative_path):
     return target
 
 
-def _function_node(source, name):
+def _function_matches(source, name, target_class=None):
     tree = ast.parse(source)
-    matches = [
-        node for node in ast.walk(tree)
-        if isinstance(node, (ast.FunctionDef, ast.AsyncFunctionDef)) and node.name == name
-    ]
+    scope = tree
+    class_node = None
+    if target_class:
+        classes = [
+            node for node in ast.walk(tree)
+            if isinstance(node, ast.ClassDef) and node.name == target_class
+        ]
+        if len(classes) > 1:
+            raise ValueError("Expected at most one class named {!r}.".format(target_class))
+        class_node = classes[0] if classes else None
+        scope = class_node
+    if scope is None:
+        return tree, [], class_node
+    if class_node:
+        matches = [
+            node for node in class_node.body
+            if isinstance(node, (ast.FunctionDef, ast.AsyncFunctionDef))
+            and node.name == name
+        ]
+    else:
+        matches = [
+            node for node in ast.walk(scope)
+            if isinstance(node, (ast.FunctionDef, ast.AsyncFunctionDef))
+            and node.name == name
+        ]
+    return tree, matches, class_node
+
+
+def _function_node(source, name, target_class=None):
+    _, matches, _ = _function_matches(source, name, target_class)
     if len(matches) != 1:
         raise ValueError("Expected exactly one function named {!r}.".format(name))
     return matches[0]
 
 
-def extract_context(path, function_name):
+def extract_context(path, function_name, target_class=None, target_signature=None):
     """Return one exact function span plus hashed module-level AST signatures."""
     path = Path(path)
     source = path.read_text(encoding="utf-8")
-    node = _function_node(source, function_name)
+    tree, matches, _ = _function_matches(source, function_name, target_class)
+    if len(matches) > 1:
+        raise ValueError("Expected exactly one function named {!r}.".format(function_name))
+    if matches:
+        node = matches[0]
+        lines = source.splitlines()
+        start = min([node.lineno] + [decorator.lineno for decorator in node.decorator_list])
+        end = getattr(node, "end_lineno", node.lineno)
+        function_source = "\n".join(lines[start - 1:end])
+    else:
+        if not isinstance(target_signature, str) or not target_signature.strip():
+            target_signature = "def {}(*args, **kwargs):".format(function_name)
+        function_source = textwrap.dedent(target_signature).rstrip() + "\n    pass"
+        _function_node(function_source, function_name)
+        if target_class:
+            function_source = textwrap.indent(function_source, "    ")
+        start = len(source.splitlines()) + 1
+        end = start + len(function_source.splitlines()) - 1
     lines = source.splitlines()
-    start = min([node.lineno] + [decorator.lineno for decorator in node.decorator_list])
-    end = getattr(node, "end_lineno", node.lineno)
-    function_source = "\n".join(lines[start - 1:end])
     signatures = []
-    for item in ast.parse(source).body:
+    for item in tree.body:
         if isinstance(item, (ast.FunctionDef, ast.AsyncFunctionDef, ast.ClassDef)):
             body_start = min(
                 (child.lineno for child in item.body),
@@ -143,12 +183,127 @@ def parse_exact_patch(patch: str, target_name=None) -> tuple[str, str]:
     raise ValueError(f"Expected SEARCH/REPLACE patch, got: {text[:160]!r}")
 
 
-def apply_function_patch(root, relative_path, function_name, patch, unlock=False):
+def _append_unittest_import(source, newline):
+    tree = ast.parse(source)
+    if any(
+        isinstance(node, ast.Import) and any(alias.name == "unittest" for alias in node.names)
+        for node in tree.body
+    ):
+        return source
+    nodes = []
+    if tree.body and isinstance(tree.body[0], ast.Expr) and isinstance(
+        tree.body[0].value, (ast.Str, getattr(ast, "Constant", ast.Str))
+    ):
+        nodes.append(tree.body[0])
+    nodes.extend(
+        node for node in tree.body
+        if isinstance(node, ast.ImportFrom) and node.module == "__future__"
+    )
+    offset = 0
+    if nodes:
+        line = max(getattr(node, "end_lineno", node.lineno) for node in nodes)
+        offset = sum(len(item) for item in source.splitlines(keepends=True)[:line])
+    prefix, suffix = source[:offset], source[offset:]
+    if prefix and not prefix.endswith(("\n", "\r")):
+        prefix += newline
+    return prefix + "import unittest" + newline + suffix
+
+
+def _append_function(source, replacement, target_class, newline):
+    replacement = replacement.replace("\r\n", "\n").replace("\r", "\n")
+    replacement = textwrap.dedent(replacement).strip("\n")
+    if not target_class:
+        prefix = source
+        if prefix and not prefix.endswith(("\n", "\r")):
+            prefix += newline
+        if prefix and not prefix.endswith(newline * 2):
+            prefix += newline
+        return prefix + replacement.replace("\n", newline) + newline
+
+    _, _, class_node = _function_matches(source, "", target_class)
+    if class_node:
+        lines = source.splitlines(keepends=True)
+        class_line = lines[class_node.lineno - 1]
+        class_indent = class_line[:len(class_line) - len(class_line.lstrip(" \t"))]
+        if class_node.body:
+            child_line = lines[class_node.body[0].lineno - 1]
+            method_indent = child_line[:len(child_line) - len(child_line.lstrip(" \t"))]
+            if len(method_indent) <= len(class_indent):
+                method_indent = class_indent + "    "
+        else:
+            method_indent = class_indent + "    "
+        end_line = getattr(class_node, "end_lineno", class_node.lineno)
+        offset = sum(len(line) for line in lines[:end_line])
+        prefix, suffix = source[:offset], source[offset:]
+        if prefix and not prefix.endswith(("\n", "\r")):
+            prefix += newline
+        if prefix and not prefix.endswith(newline * 2):
+            prefix += newline
+        method = textwrap.indent(replacement, method_indent).replace("\n", newline)
+        return prefix + method + newline + suffix
+
+    source = _append_unittest_import(source, newline)
+    prefix = source
+    if prefix and not prefix.endswith(("\n", "\r")):
+        prefix += newline
+    if prefix and not prefix.endswith(newline * 2):
+        prefix += newline
+    class_source = "class {}(unittest.TestCase):{}{}{}".format(
+        target_class,
+        newline,
+        textwrap.indent(replacement, "    ").replace("\n", newline),
+        newline,
+    )
+    return prefix + class_source
+
+
+def apply_function_patch(root, relative_path, function_name, patch, unlock=False,
+                         target_class=None):
     _check_frozen_path(relative_path, unlock)
     target = _safe_path(root, relative_path)
     source = target.read_text(encoding="utf-8")
     search, replacement = parse_exact_patch(patch, target_name=function_name)
-    old_node = _function_node(source, function_name)
+    tree, matches, class_node = _function_matches(source, function_name, target_class)
+    if len(matches) > 1:
+        raise PatchError("Expected exactly one function named {!r}.".format(function_name))
+    try:
+        replacement_node = _function_node(replacement, function_name)
+    except (SyntaxError, ValueError) as error:
+        raise PatchError("Replacement must contain one valid target function.") from error
+    replacement_tree = ast.parse(replacement)
+    if len(replacement_tree.body) != 1 or not isinstance(
+        replacement_tree.body[0], (ast.FunctionDef, ast.AsyncFunctionDef)
+    ):
+        raise PatchError("Replacement must contain only the requested function.")
+
+    if not matches:
+        if search != "__FULL_FUNCTION__":
+            try:
+                search_node = _function_node(search, function_name)
+            except (SyntaxError, ValueError) as error:
+                raise PatchError(
+                    "A new function patch must search for its requested signature."
+                ) from error
+            if (
+                ast.dump(search_node.args) != ast.dump(replacement_node.args)
+                or (ast.dump(search_node.returns) if search_node.returns else None)
+                != (ast.dump(replacement_node.returns) if replacement_node.returns else None)
+            ):
+                raise PatchError("New function patch must preserve its requested signature.")
+        newline = "\r\n" if "\r\n" in source else "\n"
+        updated = _append_function(
+            source, replacement, target_class, newline
+        )
+        try:
+            ast.parse(updated, filename=str(target))
+        except SyntaxError as error:
+            raise PatchError("Replacement is not valid Python: {}".format(error)) from error
+        temp = target.with_name(target.name + ".agent-tmp")
+        temp.write_text(updated, encoding="utf-8")
+        temp.replace(target)
+        return target
+
+    old_node = matches[0]
     start_line = min(
         [old_node.lineno] + [decorator.lineno for decorator in old_node.decorator_list]
     )
@@ -168,15 +323,6 @@ def apply_function_patch(root, relative_path, function_name, patch, unlock=False
             raise PatchError("Patch must replace the complete requested function only.")
 
     replacement = textwrap.dedent(replacement).strip("\r\n")
-    try:
-        replacement_node = _function_node(replacement, function_name)
-    except (SyntaxError, ValueError) as error:
-        raise PatchError("Replacement must contain one valid target function.") from error
-    replacement_tree = ast.parse(replacement)
-    if len(replacement_tree.body) != 1 or not isinstance(
-        replacement_tree.body[0], (ast.FunctionDef, ast.AsyncFunctionDef)
-    ):
-        raise PatchError("Replacement must contain only the requested function.")
     same_interface = (
         old_node.name == replacement_node.name
         and ast.dump(old_node.args) == ast.dump(replacement_node.args)
@@ -275,7 +421,7 @@ def _run_validation(root, physics_eval=None):
 
 
 def validate_candidate(root, relative_path, function_name, patch, physics_eval=None,
-                       unlock=False):
+                       unlock=False, target_class=None):
     """Apply a candidate only inside a temporary copy and return validation evidence."""
     with tempfile.TemporaryDirectory(prefix="tmp_sandbox_") as temporary:
         sandbox = Path(temporary)
@@ -283,7 +429,8 @@ def validate_candidate(root, relative_path, function_name, patch, physics_eval=N
             _, replacement = parse_exact_patch(patch, target_name=function_name)
             _copy_project(root, sandbox)
             apply_function_patch(
-                sandbox, relative_path, function_name, patch, unlock=unlock
+                sandbox, relative_path, function_name, patch,
+                unlock=unlock, target_class=target_class,
             )
         except (OSError, ValueError, SyntaxError) as error:
             return {"passed": False, "reason": str(error), "change_size": float("inf")}
@@ -332,8 +479,13 @@ def _lesson_lines():
     return LESSONS_PATH.read_text(encoding="utf-8").splitlines()[-15:]
 
 
-def _provider_choices(router, difficulty, task, path):
-    first = router.route(difficulty, task, [path])
+def _provider_choices(router, difficulty, task, path, preferred_provider=None,
+                      preferred_model=None):
+    first = (
+        (preferred_provider, preferred_model)
+        if preferred_provider and preferred_model
+        else router.route(difficulty, task, [path])
+    )
     candidates = []
     for provider, model in _provider_candidates(difficulty, _domain(task, [path])):
         if (
@@ -348,7 +500,8 @@ def _provider_choices(router, difficulty, task, path):
 
 def propose(task, relative_path, function_name, duel=False, dry_run=False,
             max_calls=6, unlock=False, physics_eval=None, root=ROOT,
-            difficulty_override=None):
+            difficulty_override=None, preferred_provider=None,
+            preferred_model=None):
     target = _safe_path(root, relative_path)
     _check_frozen_path(relative_path, unlock)
     context = extract_context(target, function_name)
@@ -364,7 +517,10 @@ def propose(task, relative_path, function_name, duel=False, dry_run=False,
         difficulty = int(difficulty_override)
         if not 1 <= difficulty <= 10:
             raise ValueError("difficulty must be between 1 and 10.")
-    choices = _provider_choices(router, difficulty, task, relative_path)
+    choices = _provider_choices(
+        router, difficulty, task, relative_path,
+        preferred_provider, preferred_model,
+    )
     if not duel:
         choices = choices[:1]
 

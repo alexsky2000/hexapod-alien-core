@@ -25,3 +25,11 @@
   2) Calling paid models (Score 8-10),
   3) 3-strike error deadlock, or
   4) High-frequency jitter (>20Hz) sim-to-real reward hacks.
+
+## 4. Local Free-Model Swarm
+- For a multi-step request, call `swarm_decompose` first or explicitly split the work into staged subtasks with specialties and token budgets.
+- Delegate isolated coding, test-generation, documentation, and review work through `swarm_delegate`; use `swarm_audit` for an independent cross-family review and attach the writer provider/model in `context`.
+- Keep Copilot responsible for workspace edits. For function edits, use `swarm_delegate` with `target_file` and `target_function`; the server applies only sandbox-validated edits through `smart_agent.py`.
+- Use `swarm_status` to inspect configured providers, per-model quotas, token usage, and ELO before planning provider-heavy work. Missing keys are skipped automatically.
+- Never put API keys, credentials, private source, or other sensitive material into provider prompts. Supplying `target_file` and `target_function` sends that function's source to the selected provider, so use this path only for code cleared for external processing; provider calls transmit prompt text.
+- If an unavailable free provider would materially improve throughput, tell the user which key from `.env.example` would enable it. Never request that the user paste a secret into chat; they can add it to their local `.env`.

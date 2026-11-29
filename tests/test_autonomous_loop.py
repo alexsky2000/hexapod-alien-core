@@ -25,7 +25,30 @@ class AutonomousLoopTests(unittest.TestCase):
     def tearDown(self):
         self.temporary.cleanup()
 
-    def _step(self, step_id, status="pending", **extra):
+def _step(self, step_id, status="pending", **extra):
+        # Handle terminal statuses
+        if status == "done":
+            step = {
+                "id": step_id,
+                "title": "Testing " + step_id,
+                "category": "code",
+                "difficulty": 2,
+                "target_file": "src/sample.py",
+                "target_function": "run",
+                "task": "Make a small deterministic code change.",
+                "verify_cmd": [
+                    "python", "-m", "unittest", "tests.test_autonomous_loop", "-v"
+                ],
+                "max_tokens_budget": 10000,
+                "status": "done",
+                "tokens_spent": 0,
+                "winning_provider": None,
+                "audit_provider": None,
+                "notes": "",
+            }
+            step.update(extra)
+            return step
+
         step = {
             "id": step_id,
             "title": "Testing " + step_id,
@@ -47,41 +70,9 @@ class AutonomousLoopTests(unittest.TestCase):
         step.update(extra)
         return step
 
-    def _write_roadmap(self, steps):
-        self.roadmap_path.write_text(json.dumps({
-            "version": 1,
-            "provider_policy": {
-                "daily_call_limits": {"standard": 12, "low_rpd": 1},
-                "low_rpd_models": ["gemini/gemini-3.8-flash"],
-            },
-            "daily_provider_calls": {},
-            "total_tokens_spent": 0,
-            "steps": steps,
-        }), encoding="utf-8")
-
     @staticmethod
-    def _selector(step, category, task, difficulty, exclude_provider, forced_provider):
-        if forced_provider:
-            return forced_provider, forced_provider + "-test-model"
-        choices = {
-            "code": ("groq", "groq-test-model"),
-            "physics": ("deepseek", "deepseek-test-model"),
-            "review": ("mistral", "mistral-test-model"),
-            "architecture": ("gemini", "gemini-3.5-flash-lite"),
-        }
-        result = choices.get(category, choices["code"])
-        if result[0] == exclude_provider:
-            return "mistral", "mistral-test-model"
-        return result
-
     @staticmethod
-    def _valid_candidate(*args):
-        return {"passed": True, "reason": "tests passed", "change_size": 20}
-
-    @staticmethod
-    def _ok_command(*args, **kwargs):
-        return SimpleNamespace(returncode=0, stdout="ok", stderr="")
-
+@staticmethod
     @staticmethod
     def _patch(old_value, new_value):
         return (
@@ -301,7 +292,7 @@ class AutonomousLoopTests(unittest.TestCase):
                 self.assertEqual(runner.run(run_all=True), "paused")
             self.assertEqual(requests, [])
             self.assertIn("daily standard limit reached", diagnostic.getvalue())
-            self.assertIn("groq/llama-3.3-70b-versatile", diagnostic.getvalue())
+            self.assertIn("groq/openai/gpt-oss-120b", diagnostic.getvalue())
             self.assertIn("(1/1)", diagnostic.getvalue())
             saved = json.loads(self.roadmap_path.read_text(encoding="utf-8"))
             self.assertEqual(saved["steps"][0]["status"], "in_progress")
@@ -348,12 +339,13 @@ class AutonomousLoopTests(unittest.TestCase):
         prompts = []
 
         def fake_request(url, payload, headers, timeout):
-            prompt = payload["messages"][-1]["content"]
+            prompt = payload["messages"][-1]["content"] if "messages" in payload else payload["contents"][0]["parts"][0]["text"]
             prompts.append(prompt)
             if len(prompts) == 1:
                 raise OSError("temporary provider failure")
             return {
                 "choices": [{"message": {"content": "APPROVE"}}],
+                "candidates": [{"content": {"parts": [{"text": "APPROVE"}]}}],
                 "usage": {"prompt_tokens": 10, "completion_tokens": 2},
             }
 

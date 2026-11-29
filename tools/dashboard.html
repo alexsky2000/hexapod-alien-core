@@ -1,0 +1,116 @@
+﻿<!doctype html><html lang="fr"><head><meta charset="utf-8"><title>Hexapod Poste de Commande</title>
+<style>
+  body { font-family: system-ui, sans-serif; background: #0f172a; color: #e2e8f0; margin: 20px; max-width: 1080px; }
+  h1 { font-size: 1.4rem; color: #38bdf8; margin: 0 0 4px 0; }
+  .sub { color: #94a3b8; font-size: 0.88rem; margin-bottom: 16px; }
+  .panel { background: #1e293b; border: 1px solid #334155; border-radius: 10px; padding: 14px; margin-bottom: 14px; }
+  .controls { display: flex; flex-wrap: wrap; gap: 14px; align-items: flex-end; }
+  label { display: flex; flex-direction: column; font-size: 0.82rem; color: #94a3b8; gap: 4px; }
+  input { background: #0f172a; color: #f8fafc; border: 1px solid #475569; border-radius: 6px; padding: 8px 10px; font-size: 0.95rem; width: 150px; }
+  input[type="checkbox"] { width: auto; accent-color: #38bdf8; }
+  .est { background: #0f172a; border: 1px solid #0284c7; padding: 8px 14px; border-radius: 8px; font-size: 0.9rem; color: #38bdf8; }
+  .grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(220px, 1fr)); gap: 10px; margin-bottom: 14px; }
+  button { background: #1e293b; color: #f8fafc; border: 1px solid #334155; padding: 11px 12px; border-radius: 8px; cursor: pointer; font-size: 0.9rem; font-weight: 600; }
+  button:hover { background: #0284c7; border-color: #38bdf8; }
+  button.primary { background: #0369a1; border-color: #38bdf8; }
+  button.continuous { background: #047857; border-color: #34d399; font-size: 1rem; padding: 14px 18px; }
+  button.stop { background: #7f1d1d; border-color: #ef4444; }
+  .charts { display: grid; grid-template-columns: 1fr 1fr; gap: 14px; margin-bottom: 14px; }
+  svg { width: 100%; height: 180px; background: #020617; border-radius: 8px; border: 1px solid #1e293b; }
+  pre { background: #020617; color: #4ade80; padding: 12px; border-radius: 8px; height: 260px; overflow-y: auto; font-size: 0.83rem; border: 1px solid #1e293b; white-space: pre-wrap; margin: 0; }
+  table { width: 100%; border-collapse: collapse; font-size: 0.85rem; }
+  th, td { border-bottom: 1px solid #334155; padding: 6px 8px; text-align: left; }
+  th { color: #38bdf8; }
+</style></head><body>
+<h1>Hexapod Alien Core &mdash; Simulateur &amp; Entrainement Sur Mesure</h1>
+<div class="sub">Ryzen 7 6800H &bull; 16 Go DDR5 &bull; RTX 3050M &bull; 0 requete Copilot</div>
+<div class="panel">
+  <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:10px;">
+    <div>Statut : <strong id="st" style="color:#38bdf8">Chargement...</strong></div>
+    <div style="display:flex; gap:10px;"><button id="copyBtn" style="background:#065f46; border-color:#10b981; padding:12px 18px;" onclick="copySummary()">Copier le resume</button><button class="stop" onclick="postAct('/api/stop')">Arreter tache en cours</button></div>
+  </div>
+  <div class="controls">
+    <label>Workers <input id="workers" type="number" min="1" max="16" value="10"></label>
+    <label>Steps <input id="steps" type="number" min="10000" step="50000" value="3000000"></label>
+    <label>Waves (Vagues) <input id="waves" type="number" min="1" value="3"></label>
+    <label>Boucle infinie <input id="infinite" type="checkbox"></label>
+    <label>Modele (auto) <input id="mname" type="text" value="omni_v1" readonly></label>
+    <div class="est" id="estBox">Estimation : lance un test rapide</div>
+    <button onclick="launchTrain()">Lancer un entrainement</button>
+    <button class="continuous" onclick="launchContinuous()">Lancer Boucle Continue (Auto-Improve)</button>
+  </div>
+  <div style="margin-top:10px; display:flex; gap:8px; flex-wrap:wrap;">
+    <button onclick="preset(8, 150000, 'bench_8w')">Calibrer 8w (150k)</button>
+    <button onclick="preset(10, 150000, 'bench_10w')">Calibrer 10w (150k)</button>
+    <button onclick="preset(12, 150000, 'bench_12w')">Calibrer 12w (150k)</button>
+    <button onclick="preset(10, 12000000, 'omni_marathon')">Preset Marathon (~2h30)</button>
+  </div>
+</div>
+<div class="grid">
+  <button onclick="postAct('/api/preset?name=judge')">Evaluer les modeles non evalues</button>
+  <button onclick="postAct('/api/preset?name=roadmap')">Continuer Feuille de Route IA</button>
+  <button onclick="postAct('/api/preset?name=daily')">Sauvegarde Quotidienne</button>
+  <button onclick="postAct('/api/preset?name=tests')">Lancer tous les tests</button>
+</div>
+<div class="charts">
+  <div class="panel" style="margin:0"><div style="font-size:0.85rem; color:#94a3b8; margin-bottom:6px;">FPS moyen par Workers</div><svg id="chartWorkers" viewBox="0 0 420 180"></svg></div>
+  <div class="panel" style="margin:0"><div style="font-size:0.85rem; color:#94a3b8; margin-bottom:6px;">Historique des FPS</div><svg id="chartHistory" viewBox="0 0 420 180"></svg></div>
+</div>
+<div class="panel"><table id="rm"><thead><tr><th>Etape Roadmap</th><th>Statut</th><th>Tokens</th><th>Provider</th></tr></thead><tbody></tbody></table></div>
+<pre id="log">Pret.</pre>
+<script>
+let STATS = []; let RANKED_SUMMARY = ''; let CHAMPION = null; let CYCLE_HISTORY = [];
+function preset(w, s) { document.getElementById('workers').value = w; document.getElementById('steps').value = s; document.getElementById('waves').value = 1; updateEst(); }
+function fmtTime(sec) { if (!isFinite(sec) || sec <= 0) return '-'; if (sec < 60) return Math.round(sec) + 's'; const m = Math.floor(sec / 60), h = Math.floor(m / 60); return h > 0 ? `${h}h ${m % 60}m` : `${m}m ${Math.round(sec % 60)}s`; }
+function updateEst() {
+  const w = parseInt(document.getElementById('workers').value || '10', 10), s = parseInt(document.getElementById('steps').value || '100000', 10);
+  const waves = Math.max(1, parseInt(document.getElementById('waves').value || '1', 10));
+  const sameW = STATS.filter(r => r.workers === w), pool = sameW.length ? sameW : STATS, box = document.getElementById('estBox');
+  if (!pool.length) { box.innerHTML = `Estimation (${w}w, ${waves} vagues) : <strong>~${fmtTime(s * waves / 1300)}</strong>`; return; }
+  const avgFps = pool.reduce((a, b) => a + b.fps, 0) / pool.length;
+  box.innerHTML = `Duree estimee (${waves} vagues) : <strong>${fmtTime(s * waves / avgFps)}</strong> (${Math.round(avgFps)} FPS/vague)`;
+}
+
+async function copySummary() {
+  const st = document.getElementById('st').textContent;
+  const champion = CHAMPION
+    ? `${CHAMPION.model}\nErreur moyenne: ${Number(CHAMPION.tracking_error).toFixed(6)}\nCouple moyen: ${Number(CHAMPION.mean_torque_pct).toFixed(2)}%\nPire essai: ${CHAMPION.worst_trial} (${Number(CHAMPION.worst_trial_error).toFixed(6)})\n${(CHAMPION.trials || []).map(t => `- ${t.trial}: vx ${t.mean_abs_vx_error}, vy ${t.mean_abs_vy_error}, wz ${t.mean_abs_wz_error}, couple ${t.mean_torque_pct}%`).join('\n')}`
+    : 'Aucun champion verifie.';
+  const cycles = CYCLE_HISTORY.length
+    ? CYCLE_HISTORY.map(c => `${c.ts} | cycle ${c.cycle} | ${c.model} | erreur ${Number(c.tracking_error).toFixed(6)} | couple ${Number(c.mean_torque_pct).toFixed(2)}% | pire essai ${c.worst_trial} | ${c.promoted ? 'PROMU' : 'NON PROMU'} (${c.reason})`).join('\n')
+    : 'Aucun cycle Auto-Improve enregistre.';
+  const out = `Statut: ${st}\n\nChampion verifie\n${champion}\n\nHistorique Auto-Improve (${CYCLE_HISTORY.length} cycle(s))\n${cycles}\n\nClassement des modeles\n${RANKED_SUMMARY || 'Aucun classement disponible.'}`;
+  const btn = document.getElementById('copyBtn');
+  try {
+    await navigator.clipboard.writeText(out);
+    btn.textContent = 'Copie !';
+  } catch (error) {
+    console.error('Impossible de copier le resume:', error);
+    btn.textContent = 'Echec de copie';
+  }
+  setTimeout(() => { btn.textContent = 'Copier le resume'; }, 2000);
+}
+
+async function postAct(url) { await fetch(url, {method: 'POST'}); refresh(); }
+function launchTrain() { postAct(`/api/train?workers=${document.getElementById('workers').value}&steps=${document.getElementById('steps').value}&waves=${document.getElementById('waves').value}&model=${encodeURIComponent(document.getElementById('mname').value)}`); }
+function launchContinuous() { const infinite = document.getElementById('infinite').checked ? 1 : 0; postAct(`/api/continuous?workers=${document.getElementById('workers').value}&steps=${document.getElementById('steps').value}&waves=${document.getElementById('waves').value}&infinite=${infinite}`); }
+function drawCharts() {
+  const svgW = document.getElementById('chartWorkers'), svgH = document.getElementById('chartHistory');
+  if (!STATS.length) { svgW.innerHTML = '<text x="20" y="95" fill="#64748b" font-size="13">Lance un calibrage 8w / 10w / 12w</text>'; svgH.innerHTML = ''; return; }
+  const byW = {}; STATS.forEach(r => { (byW[r.workers] = byW[r.workers] || []).push(r.fps); });
+  const keys = Object.keys(byW).map(Number).sort((a,b) => a - b), avgs = keys.map(k => byW[k].reduce((a,b)=>a+b,0) / byW[k].length), maxFps = Math.max(...avgs, 100), bw = Math.min(48, Math.floor(340 / Math.max(1, keys.length)) - 10);
+  svgW.innerHTML = keys.map((k, i) => { const h = Math.round((avgs[i] / maxFps) * 120), x = 40 + i * (bw + 16), y = 145 - h; return `<rect x="${x}" y="${y}" width="${bw}" height="${h}" fill="#38bdf8" rx="4"/><text x="${x + bw/2}" y="${y - 5}" fill="#f8fafc" font-size="11" text-anchor="middle">${Math.round(avgs[i])}</text><text x="${x + bw/2}" y="165" fill="#94a3b8" font-size="11" text-anchor="middle">${k}w</text>`; }).join('');
+  const maxH = Math.max(...STATS.map(r => r.fps), 100);
+  const pts = STATS.map((r, i) => `${30 + (STATS.length === 1 ? 180 : (i / (STATS.length - 1)) * 360)},${145 - Math.round((r.fps / maxH) * 115)}`).join(' ');
+  const dots = STATS.map((r, i) => { const x = 30 + (STATS.length === 1 ? 180 : (i / (STATS.length - 1)) * 360), y = 145 - Math.round((r.fps / maxH) * 115); return `<circle cx="${x}" cy="${y}" r="4" fill="#4ade80"/><text x="${x}" y="${y - 7}" fill="#cbd5e1" font-size="10" text-anchor="middle">${Math.round(r.fps)} (${r.workers}w)</text>`; }).join('');
+  svgH.innerHTML = `<polyline fill="none" stroke="#4ade80" stroke-width="2" points="${pts}"/>` + dots;
+}
+async function refresh() {
+  const r = await (await fetch('/api/status')).json();
+  document.getElementById('st').textContent = r.status; STATS = r.stats || []; RANKED_SUMMARY = r.summary || ''; CHAMPION = r.champion || null; CYCLE_HISTORY = r.cycle_history || []; if (r.next_model) { document.getElementById('mname').value = r.next_model; } updateEst(); drawCharts();
+  const el = document.getElementById('log'), atBottom = el.scrollHeight - el.scrollTop <= el.clientHeight + 40;
+  el.textContent = r.log; if (atBottom) el.scrollTop = el.scrollHeight;
+  document.querySelector('#rm tbody').innerHTML = r.steps.map(s => `<tr><td>${s.id}</td><td>${s.status}</td><td>${s.tokens_spent}</td><td>${s.winning_provider || '-'}</td></tr>`).join('');
+}
+setInterval(refresh, 2000); refresh();
+</script></body></html>

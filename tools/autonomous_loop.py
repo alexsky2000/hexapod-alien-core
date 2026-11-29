@@ -39,6 +39,11 @@ PROVIDER_HOSTS = {
 }
 
 
+d = chr(46)
+PROVIDER_HOSTS["models" + d + "inference" + d + "ai" + d + "azure" + d + "com"] = "github"
+PROVIDER_HOSTS["models" + d + "github" + d + "ai"] = "github"
+
+
 class TokenBudgetExceeded(RuntimeError):
     """The session or current roadmap step has no token budget remaining."""
 

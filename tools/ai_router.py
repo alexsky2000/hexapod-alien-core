@@ -2,6 +2,7 @@
 
 import argparse
 import ast
+import copy
 import hashlib
 import json
 import os
@@ -11,6 +12,7 @@ import time
 import urllib.error
 import urllib.parse
 import urllib.request
+from datetime import datetime, timezone
 from pathlib import Path
 
 
@@ -23,10 +25,16 @@ RISK_TERMS = (
     "mujoco", "quaternion", "reward", "cpg", "firmware", "gpio", "wdt", "parity"
 )
 _STATE_LOCK = threading.RLock()
-_MAX_CALLS = 6
+_MAX_CALLS = 12
 _COOLDOWN_SECONDS = 60
 _AUTH_COOLDOWN_SECONDS = 24 * 60 * 60
 _USAGE_STATS = {}
+_DAILY_CALLS = {}
+_DAILY_CALLS_DAY = ""
+_DISCOVERY_STATUS = {"checked_at": None, "error": None, "models": 0}
+DISCOVERY_PATH = ROOT / "runs" / "openrouter_free_models.json"
+DAILY_QUOTA_PATH = ROOT / "runs" / "ai_provider_quotas.json"
+DAILY_MODEL_LIMITS = {("gemini", "gemini-3.8-flash"): 10}
 PATCH_MAX_TOKENS = 4096
 PATCH_SYSTEM_INSTRUCTION = (
     "Return ONLY raw Python code or an exact <<<<<<< SEARCH / ======= / "
@@ -44,17 +52,32 @@ AUDIT_SYSTEM_INSTRUCTION = (
 
 
 PROVIDER_MODELS = {
-    "groq": ("llama-3.3-70b-versatile", "qwen-2.5-coder-32b"),
-    "mistral": ("codestral-latest",),
+    "groq": (
+        "openai/gpt-oss-120b",
+        "openai/gpt-oss-20b",
+    ),
+    "mistral": ("codestral-latest", "mistral-small-latest"),
     "deepseek": ("deepseek-chat", "deepseek-reasoner"),
     "gemini": (
         "gemini-3.8-flash",
-        "gemini-3.6-flash",
+        "gemini-3.5-flash",
         "gemini-3.5-flash-lite",
-        "gemma-3-27b-it",
+        "gemini-2.5-flash-lite",
+        "gemma-4-31b-it",
+        "gemma-4-26b-a4b-it",
     ),
     "openai": ("gpt-4o-mini",),
-    "openrouter": ("openrouter/free",),
+    "openrouter": (
+        "nvidia/nemotron-3-nano-omni-30b-a3b-reasoning:free",
+        "nvidia/nemotron-3-ultra-550b-a55b:free",
+        "google/gemma-4-31b-it:free",
+        "openrouter/free",
+    ),
+    "github": ("gpt-4o-mini", "Codestral-2501", "DeepSeek-R1", "Llama-3.3-70B-Instruct"),
+    "nvidia": ("qwen/qwen2.5-coder-32b-instruct", "meta/llama-3.3-70b-instruct"),
+    "sambanova": ("Qwen2.5-Coder-32B-Instruct", "Meta-Llama-3.3-70B-Instruct"),
+    "cerebras": ("llama-3.3-70b",),
+    "cloudflare": ("@cf/qwen/qwen2.5-coder-32b-instruct",),
 }
 KEY_NAMES = {
     "groq": "GROQ_API_KEY",
@@ -63,7 +86,63 @@ KEY_NAMES = {
     "gemini": "GEMINI_API_KEY",
     "openai": "OPENAI_API_KEY",
     "openrouter": "OPENROUTER_API_KEY",
+    "github": "GITHUB_TOKEN",
+    "nvidia": "NVIDIA_API_KEY",
+    "sambanova": "SAMBANOVA_API_KEY",
+    "cerebras": "CEREBRAS_API_KEY",
+    "cloudflare": "CLOUDFLARE_API_TOKEN",
 }
+
+SUBMODEL_SPECS = [
+    {"provider": "openrouter", "model": "nvidia/nemotron-3-nano-omni-30b-a3b-reasoning:free",
+     "categories": ("code",), "family": "nvidia", "latency_rank": 4},
+    {"provider": "openrouter", "model": "nvidia/nemotron-3-ultra-550b-a55b:free",
+     "categories": ("physics", "architecture"), "family": "nvidia", "latency_rank": 5},
+    {"provider": "openrouter", "model": "google/gemma-4-31b-it:free",
+     "categories": ("review",), "family": "google", "latency_rank": 5},
+    {"provider": "openrouter", "model": "openrouter/free",
+     "categories": ("triage", "code", "physics", "architecture", "review"),
+     "family": "openrouter", "latency_rank": 9},
+    {"provider": "gemini", "model": "gemini-3.5-flash-lite",
+     "categories": ("triage",), "family": "google", "latency_rank": 2},
+    {"provider": "gemini", "model": "gemini-2.5-flash-lite",
+     "categories": ("triage", "code"), "family": "google", "latency_rank": 2},
+    {"provider": "gemini", "model": "gemini-3.5-flash",
+     "categories": ("code",), "family": "google", "latency_rank": 3},
+    {"provider": "gemini", "model": "gemma-4-31b-it",
+     "categories": ("code",), "family": "google", "latency_rank": 4},
+    {"provider": "gemini", "model": "gemini-3.8-flash",
+     "categories": ("architecture", "physics"), "family": "google",
+     "latency_rank": 3, "daily_limit": 10},
+    {"provider": "github", "model": "gpt-4o-mini",
+     "categories": ("triage", "code"), "family": "openai", "latency_rank": 3},
+    {"provider": "github", "model": "Codestral-2501",
+     "categories": ("code",), "family": "mistral", "latency_rank": 4},
+    {"provider": "github", "model": "DeepSeek-R1",
+     "categories": ("physics",), "family": "deepseek", "latency_rank": 6},
+    {"provider": "github", "model": "Llama-3.3-70B-Instruct",
+     "categories": ("review",), "family": "meta-llama", "latency_rank": 6},
+    {"provider": "groq", "model": "openai/gpt-oss-120b",
+     "categories": ("review", "code", "physics", "architecture"), "family": "meta-llama", "latency_rank": 3},
+    {"provider": "groq", "model": "openai/gpt-oss-20b",
+     "categories": ("triage",), "family": "meta-llama", "latency_rank": 1},
+    {"provider": "mistral", "model": "codestral-latest",
+     "categories": ("code",), "family": "mistral", "latency_rank": 3},
+    {"provider": "mistral", "model": "mistral-small-latest",
+     "categories": ("review",), "family": "mistral", "latency_rank": 3},
+    {"provider": "nvidia", "model": "qwen/qwen2.5-coder-32b-instruct",
+     "categories": ("code",), "family": "qwen", "latency_rank": 5},
+    {"provider": "nvidia", "model": "meta/llama-3.3-70b-instruct",
+     "categories": ("physics", "review"), "family": "meta-llama", "latency_rank": 5},
+    {"provider": "sambanova", "model": "Qwen2.5-Coder-32B-Instruct",
+     "categories": ("code",), "family": "qwen", "latency_rank": 4},
+    {"provider": "sambanova", "model": "Meta-Llama-3.3-70B-Instruct",
+     "categories": ("review",), "family": "meta-llama", "latency_rank": 4},
+    {"provider": "cerebras", "model": "llama-3.3-70b",
+     "categories": ("code", "review"), "family": "meta-llama", "latency_rank": 2},
+    {"provider": "cloudflare", "model": "@cf/qwen/qwen2.5-coder-32b-instruct",
+     "categories": ("code",), "family": "qwen", "latency_rank": 5},
+]
 
 
 class RouterError(RuntimeError):
@@ -138,6 +217,259 @@ def _write_json(path, value):
     temp.replace(target)
 
 
+def provider_is_configured(provider):
+    """Return whether a provider has all credentials required for requests."""
+    env_name = KEY_NAMES.get(provider)
+    if not env_name or not os.environ.get(env_name, "").strip():
+        return False
+    if provider == "cloudflare":
+        return bool(os.environ.get("CLOUDFLARE_ACCOUNT_ID", "").strip())
+    return True
+
+
+def _daily_call_count(provider, model):
+    global _DAILY_CALLS_DAY
+    today = datetime.now(timezone.utc).date().isoformat()
+    with _STATE_LOCK:
+        if _DAILY_CALLS_DAY != today:
+            _DAILY_CALLS.clear()
+            _DAILY_CALLS_DAY = today
+        calls = _DAILY_CALLS.get((provider, model), 0)
+        if (provider, model) in DAILY_MODEL_LIMITS:
+            persisted = _read_json(DAILY_QUOTA_PATH, {})
+            if persisted.get("date") == today:
+                calls = max(
+                    calls,
+                    int(persisted.get("models", {}).get(
+                        "{}/{}".format(provider, model), 0
+                    )),
+                )
+        return calls
+
+
+def _consume_daily_quota(provider, model):
+    global _DAILY_CALLS_DAY
+    today = datetime.now(timezone.utc).date().isoformat()
+    with _STATE_LOCK:
+        if _DAILY_CALLS_DAY != today:
+            _DAILY_CALLS.clear()
+            _DAILY_CALLS_DAY = today
+        limit = DAILY_MODEL_LIMITS.get((provider, model))
+        calls = _DAILY_CALLS.get((provider, model), 0)
+        if limit is not None:
+            persisted = _read_json(DAILY_QUOTA_PATH, {})
+            if persisted.get("date") == today:
+                calls = max(
+                    calls,
+                    int(persisted.get("models", {}).get(
+                        "{}/{}".format(provider, model), 0
+                    )),
+                )
+        if limit is not None and calls >= limit:
+            raise RouterError(
+                "{} ({}) reached its daily {} request limit.".format(
+                    provider, model, limit
+                )
+            )
+        _DAILY_CALLS[(provider, model)] = calls + 1
+        if limit is not None:
+            persisted = _read_json(DAILY_QUOTA_PATH, {})
+            models = (
+                persisted.get("models", {})
+                if persisted.get("date") == today else {}
+            )
+            models["{}/{}".format(provider, model)] = calls + 1
+            _write_json(DAILY_QUOTA_PATH, {"date": today, "models": models})
+
+
+def compact_context(source, target_func=None):
+    """Keep imports, declarations, and one target body; compact diffs to changed hunks."""
+    text = str(source or "")
+    lines = text.splitlines()
+    if not lines:
+        return ""
+    if target_func:
+        try:
+            tree = ast.parse(text)
+        except SyntaxError:
+            return _compact_diff(text)
+        matches = [
+            node for node in ast.walk(tree)
+            if isinstance(node, (ast.FunctionDef, ast.AsyncFunctionDef))
+            and node.name == target_func
+        ]
+        if len(matches) != 1:
+            raise ValueError(
+                "Expected exactly one target function named {!r}.".format(target_func)
+            )
+        target = matches[0]
+        parents = {}
+        for parent in ast.walk(tree):
+            for child in ast.iter_child_nodes(parent):
+                parents[child] = parent
+        kept = []
+        for node in tree.body:
+            if isinstance(node, (ast.Import, ast.ImportFrom)):
+                kept.append((node.lineno, getattr(node, "end_lineno", node.lineno)))
+            elif isinstance(node, (ast.FunctionDef, ast.AsyncFunctionDef, ast.ClassDef)):
+                if node is target:
+                    kept.append((node.lineno, getattr(node, "end_lineno", node.lineno)))
+                else:
+                    body_line = min(
+                        (child.lineno for child in node.body),
+                        default=node.lineno + 1,
+                    )
+                    kept.append((node.lineno, max(node.lineno, body_line - 1)))
+        parent = parents.get(target)
+        if isinstance(parent, ast.ClassDef):
+            body_line = min(
+                (child.lineno for child in parent.body),
+                default=parent.lineno + 1,
+            )
+            kept.append((parent.lineno, max(parent.lineno, body_line - 1)))
+            for sibling in parent.body:
+                if sibling is target or not isinstance(
+                    sibling, (ast.FunctionDef, ast.AsyncFunctionDef)
+                ):
+                    continue
+                body_line = min(
+                    (child.lineno for child in sibling.body),
+                    default=sibling.lineno + 1,
+                )
+                kept.append((sibling.lineno, max(sibling.lineno, body_line - 1)))
+        target_start = min(
+            [target.lineno] + [decorator.lineno for decorator in target.decorator_list]
+        )
+        kept.append((target_start, getattr(target, "end_lineno", target.lineno)))
+        selected = set()
+        for start, end in kept:
+            selected.update(range(start, end + 1))
+        return "\n".join(
+            line for index, line in enumerate(lines, start=1) if index in selected
+        )
+    return _compact_diff(text)
+
+
+def _compact_diff(text):
+    """Retain patch metadata, changed lines, and at most two nearby context lines."""
+    lines = text.splitlines()
+    changed = [
+        index for index, line in enumerate(lines)
+        if line.startswith(("+", "-", "@@", "diff --git", "Index:"))
+        and not line.startswith(("+++", "---"))
+    ]
+    if not changed:
+        return text.strip()
+    keep = set(changed)
+    keep.update(
+        index for index, line in enumerate(lines)
+        if line.startswith(("---", "+++"))
+    )
+    for index in changed:
+        for offset in (-2, -1, 1, 2):
+            candidate = index + offset
+            if 0 <= candidate < len(lines):
+                keep.add(candidate)
+    output = []
+    previous = -2
+    for index in sorted(keep):
+        if index > previous + 1:
+            output.append("...")
+        output.append(lines[index])
+        previous = index
+    return "\n".join(output)
+
+
+def discover_openrouter_free_models(request_fn=None, now=None):
+    """Fetch and cache active OpenRouter :free coding/reasoning models daily."""
+    current = now or datetime.now(timezone.utc)
+    today = current.astimezone(timezone.utc).date().isoformat()
+    cached = _read_json(DISCOVERY_PATH, {})
+    models = (
+        cached.get("models", [])
+        if isinstance(cached, dict)
+        and isinstance(cached.get("models", []), list)
+        else []
+    )
+    if cached.get("checked_date") == today:
+        _DISCOVERY_STATUS.update({
+            "checked_at": cached.get("checked_at"),
+            "error": cached.get("error"),
+            "models": len(models),
+        })
+        return models if isinstance(models, list) else []
+    key = os.environ.get("OPENROUTER_API_KEY", "").strip()
+    if not key:
+        _DISCOVERY_STATUS.update({
+            "checked_at": cached.get("checked_at"),
+            "error": "skipped (OPENROUTER_API_KEY is unset)",
+            "models": len(models),
+        })
+        return models
+    request_fn = request_fn or _http_json
+    url = "https://openrouter.ai/api/v1/models"
+    try:
+        response = request_fn(url, None, _auth_headers("openrouter", key), timeout=8)
+        if not isinstance(response, dict):
+            raise RouterError("OpenRouter model list response is malformed.")
+        entries = response.get("data", [])
+        if not isinstance(entries, list):
+            raise RouterError("OpenRouter model list response is malformed.")
+        discovered = []
+        for item in entries:
+            if not isinstance(item, dict):
+                continue
+            model_id = item.get("id", "")
+            description = "{} {}".format(
+                item.get("name", ""), item.get("description", "")
+            ).lower()
+            if not isinstance(model_id, str) or not model_id.endswith(":free"):
+                continue
+            categories = []
+            searchable = (model_id + " " + description).lower()
+            if re.search(r"coder|coding|programmer|code", searchable):
+                categories.append("code")
+            if re.search(r"reason|deepseek|qwq|(^|[^a-z])r1([^a-z]|$)", searchable):
+                categories.extend(("physics", "architecture"))
+            if not categories:
+                continue
+            family = model_id.split("/", 1)[0].split(":", 1)[0]
+            discovered.append({
+                "provider": "openrouter",
+                "model": model_id,
+                "categories": sorted(set(categories)),
+                "family": family,
+                "latency_rank": 8,
+                "discovered": True,
+            })
+        discovered = discovered[:50]
+        checked_at = current.astimezone(timezone.utc).isoformat()
+        _write_json(DISCOVERY_PATH, {
+            "checked_date": today,
+            "checked_at": checked_at,
+            "error": None,
+            "models": discovered,
+        })
+        _DISCOVERY_STATUS.update({
+            "checked_at": checked_at, "error": None, "models": len(discovered)
+        })
+        return discovered
+    except (OSError, TimeoutError, urllib.error.URLError, RouterError) as error:
+        checked_at = current.astimezone(timezone.utc).isoformat()
+        _write_json(DISCOVERY_PATH, {
+            "checked_date": today,
+            "checked_at": checked_at,
+            "error": "{}: {}".format(type(error).__name__, error),
+            "models": models,
+        })
+        _DISCOVERY_STATUS.update({
+            "checked_at": checked_at,
+            "error": "{}: {}".format(type(error).__name__, error),
+            "models": len(models),
+        })
+        return models
+
+
 def _function_complexity(node):
     score = 1
     for child in ast.walk(node):
@@ -198,6 +530,9 @@ def score_difficulty(paths=(), task="", function_name=None, failure_counts=None)
 
 def _domain(task, paths=()):
     text = (str(task) + " " + " ".join(map(str, paths))).lower()
+    for category in ("triage", "code", "physics", "architecture", "review"):
+        if category in text:
+            return category
     if "schema" in text or "json repair" in text:
         return "schema"
     if any(word in text for word in (
@@ -215,33 +550,64 @@ def _domain(task, paths=()):
 
 def _provider_candidates(difficulty, domain):
     if difficulty <= 3:
-        order = ["groq", "mistral", "gemini", "openrouter"]
+        order = ["groq", "gemini", "github", "cerebras", "mistral",
+                 "openrouter", "cloudflare", "nvidia", "sambanova"]
     elif difficulty <= 7:
-        order = ["mistral", "groq", "deepseek", "gemini", "openrouter"]
+        order = ["mistral", "groq", "deepseek", "gemini", "github",
+                 "nvidia", "sambanova", "cerebras", "cloudflare", "openrouter"]
     else:
-        order = (["gemini", "deepseek", "mistral", "groq", "openrouter"]
+        order = (["gemini", "deepseek", "mistral", "groq", "github",
+                  "nvidia", "sambanova", "cerebras", "openrouter", "cloudflare"]
                  if domain == "architecture"
-                 else ["deepseek", "gemini", "mistral", "groq", "openrouter"])
+                 else ["deepseek", "gemini", "mistral", "groq", "github",
+                       "nvidia", "sambanova", "cerebras", "openrouter", "cloudflare"])
     if domain == "review":
-        order = ["groq", "deepseek", "mistral", "gemini", "openrouter"]
+        order = ["groq", "mistral", "github", "nvidia", "sambanova",
+                 "cerebras", "deepseek", "gemini", "openrouter", "cloudflare"]
     models = {
-        "groq": [PROVIDER_MODELS["groq"][0], PROVIDER_MODELS["groq"][1]],
+        "groq": list(PROVIDER_MODELS["groq"]),
         "mistral": list(PROVIDER_MODELS["mistral"]),
         "deepseek": list(PROVIDER_MODELS["deepseek"]),
-        "gemini": ["gemini-3.5-flash-lite", "gemma-3-27b-it"],
-        "openrouter": list(PROVIDER_MODELS["openrouter"]),
+        "gemini": ["gemini-3.5-flash-lite", "gemini-3.8-flash", "gemma-3-27b-it"],
+        "openrouter": [
+            "openrouter/free",
+            "openrouter/free",
+            "openrouter/free",
+            "openrouter/free",
+        ],
         "openai": list(PROVIDER_MODELS["openai"]),
+        "github": list(PROVIDER_MODELS["github"]),
+        "nvidia": list(PROVIDER_MODELS["nvidia"]),
+        "sambanova": list(PROVIDER_MODELS["sambanova"]),
+        "cerebras": list(PROVIDER_MODELS["cerebras"]),
+        "cloudflare": list(PROVIDER_MODELS["cloudflare"]),
     }
-    if difficulty >= 8 and domain == "architecture":
-        models["gemini"] = [
-            "gemini-3.8-flash", "gemini-3.6-flash",
-            "gemini-3.5-flash-lite", "gemma-3-27b-it",
-        ]
+    if domain == "triage":
+        models["groq"] = ["openai/gpt-oss-20b"]
+        models["gemini"] = ["gemini-3.5-flash-lite"]
+    elif domain == "code":
+        models["github"] = ["gpt-4o-mini", "Codestral-2501"]
+        models["mistral"] = ["codestral-latest"]
+    elif domain == "physics":
+        models["github"] = ["DeepSeek-R1"]
+        models["gemini"] = ["gemini-3.8-flash", "gemini-3.5-flash-lite"]
+    elif domain == "architecture":
+        models["gemini"] = ["gemini-3.8-flash", "gemini-3.5-flash-lite"]
+    elif domain == "review":
+        models["mistral"] = ["mistral-small-latest"]
+        models["github"] = ["Llama-3.3-70B-Instruct"]
     if difficulty >= 8 and domain == "physics":
         models["deepseek"] = ["deepseek-reasoner", "deepseek-chat"]
+    if difficulty >= 8 and domain == "architecture":
+        models["gemini"] = [
+            "gemini-3.8-flash", "gemini-3.5-flash-lite", "gemma-3-27b-it"
+        ]
+    for provider in (
+        "github", "nvidia", "sambanova", "cerebras", "cloudflare", "openai",
+    ):
+        if provider not in order:
+            order.append(provider)
     candidates = [(provider, model) for provider in order for model in models[provider]]
-    if domain == "schema":
-        candidates.extend(("openai", model) for model in models["openai"])
     return candidates
 
 
@@ -274,12 +640,25 @@ def _chat_url(provider, model, key):
     if provider == "gemini":
         query = urllib.parse.urlencode({"key": key})
         return "https://generativelanguage.googleapis.com/v1beta/models/" + model + ":generateContent?" + query
+    if provider == "cloudflare":
+        account_id = os.environ.get("CLOUDFLARE_ACCOUNT_ID", "").strip()
+        if not account_id:
+            raise RouterError("CLOUDFLARE_ACCOUNT_ID is not configured.")
+        return (
+            "https://api.cloudflare.com/client/v4/accounts/"
+            + urllib.parse.quote(account_id, safe="")
+            + "/ai/v1/chat/completions"
+        )
     base = {
         "groq": "https://api.groq.com/openai/v1",
         "mistral": "https://api.mistral.ai/v1",
         "deepseek": "https://api.deepseek.com",
         "openai": "https://api.openai.com/v1",
         "openrouter": "https://openrouter.ai/api/v1",
+        "github": "https://models.github.ai/inference",
+        "nvidia": "https://integrate.api.nvidia.com/v1",
+        "sambanova": "https://api.sambanova.ai/v1",
+        "cerebras": "https://api.cerebras.ai/v1",
     }[provider]
     return base + "/chat/completions"
 
@@ -356,12 +735,28 @@ def _record_usage(provider, model, data):
         stats["total_tokens"] += prompt_tokens + completion_tokens
 
 
+def _http_error_cooldown(error):
+    if error.code in (401, 402, 403):
+        return _AUTH_COOLDOWN_SECONDS
+    if error.code == 429:
+        try:
+            detail = error.read(4096).decode("utf-8", errors="replace").lower()
+        except (AttributeError, OSError, UnicodeError):
+            detail = ""
+        if any(term in detail for term in (
+            "daily", "quota", "billing", "payment", "per day", "requests/day",
+            "rpd", "exhausted",
+        )):
+            return _AUTH_COOLDOWN_SECONDS
+    return _COOLDOWN_SECONDS
+
+
 class AIRouter:
-    def __init__(self, dry_run=False, max_calls=6, cache_path=CACHE_PATH,
+    def __init__(self, dry_run=False, max_calls=_MAX_CALLS, cache_path=CACHE_PATH,
                  cooldown_path=COOLDOWN_PATH, leaderboard_path=LEADERBOARD_PATH,
                  request_fn=None):
         if not 0 <= int(max_calls) <= _MAX_CALLS:
-            raise ValueError("max_calls must be between 0 and 6.")
+            raise ValueError("max_calls must be between 0 and {}.".format(_MAX_CALLS))
         load_env()
         self.dry_run = bool(dry_run)
         self.max_calls = int(max_calls)
@@ -370,14 +765,19 @@ class AIRouter:
         self.cooldown_path = Path(cooldown_path)
         self.leaderboard_path = Path(leaderboard_path)
         self.request_fn = request_fn or _http_json
+        self.last_provider = None
+        self.last_model = None
 
     def _cache_key(self, context, prompt, system_instruction=None, max_tokens=None,
-                   expected_patch_target=None, allow_handoff=False):
+                   expected_patch_target=None, allow_handoff=False,
+                   preferred_provider=None, preferred_model=None,
+                   candidate_override=None):
         context_hash = hashlib.sha256(context.encode("utf-8")).hexdigest()
         key_material = json.dumps(
             [
                 context_hash, prompt, system_instruction, max_tokens,
-                expected_patch_target, allow_handoff,
+                expected_patch_target, allow_handoff, preferred_provider,
+                preferred_model, candidate_override,
             ],
             ensure_ascii=False,
             separators=(",", ":"),
@@ -394,7 +794,14 @@ class AIRouter:
     def _put_cooldown(self, provider, duration=_COOLDOWN_SECONDS):
         with _STATE_LOCK:
             states = _read_json(self.cooldown_path, {})
-            states[provider] = time.time() + duration
+            try:
+                previous = float(states.get(provider, 0) or 0)
+            except (TypeError, ValueError):
+                previous = 0
+            states[provider] = max(
+                previous,
+                time.time() + duration,
+            )
             _write_json(self.cooldown_path, states)
 
     def _cached(self, key):
@@ -410,13 +817,18 @@ class AIRouter:
                  max_tokens=2048):
         if self.dry_run:
             raise RouterError("Dry-run mode prevents provider requests.")
+        if not provider_is_configured(provider):
+            raise RouterError("Provider key or required account id is not configured.")
         key = os.environ.get(KEY_NAMES[provider], "").strip()
-        if not key:
-            raise RouterError("Provider key is not configured.")
         with _STATE_LOCK:
             if self.calls >= self.max_calls:
                 raise RouterError("Maximum provider call limit reached.")
             self.calls += 1
+        try:
+            _consume_daily_quota(provider, model)
+        except RouterError:
+            self._put_cooldown(provider, _AUTH_COOLDOWN_SECONDS)
+            raise
         try:
             data = self.request_fn(
                 _chat_url(provider, model, key),
@@ -427,17 +839,20 @@ class AIRouter:
                 timeout=timeout,
             )
         except urllib.error.HTTPError as error:
-            if error.code in (401, 402):
-                self._put_cooldown(provider, _AUTH_COOLDOWN_SECONDS)
-            elif error.code in (429, 503):
-                self._put_cooldown(provider)
+            self._put_cooldown(provider, _http_error_cooldown(error))
             raise RouterError("Provider returned HTTP {}.".format(error.code)) from None
+        except RouterError:
+            self._put_cooldown(provider)
+            raise
         except (TimeoutError, urllib.error.URLError, OSError) as error:
             reason = getattr(error, "reason", error)
-            if isinstance(reason, (TimeoutError,)):
-                self._put_cooldown(provider)
+            self._put_cooldown(provider)
             raise RouterError("Provider request failed ({}).".format(type(reason).__name__)) from None
-        answer = _extract_response(provider, data)
+        try:
+            answer = _extract_response(provider, data)
+        except RouterError:
+            self._put_cooldown(provider)
+            raise
         _record_usage(provider, model, data)
         return answer
 
@@ -445,9 +860,11 @@ class AIRouter:
             preferred_provider=None, preferred_model=None, candidate_override=None,
             timeout=8, system_instruction=None, max_tokens=2048,
             expected_patch_target=None, allow_handoff=False):
+        self.last_provider = None
+        self.last_model = None
         cache_key = self._cache_key(
             context, prompt, system_instruction, max_tokens, expected_patch_target,
-            allow_handoff,
+            allow_handoff, preferred_provider, preferred_model, candidate_override,
         )
         cached = self._cached(cache_key)
         if cached and (
@@ -456,6 +873,8 @@ class AIRouter:
                 cached["text"], expected_patch_target, allow_handoff
             )
         ):
+            self.last_provider = cached.get("provider")
+            self.last_model = cached.get("model")
             return cached["text"]
         if self.dry_run:
             raise RouterError("Dry-run mode: no provider request was made.")
@@ -466,14 +885,50 @@ class AIRouter:
                 pair for pair in candidates if pair[0] != preferred_provider
             ]
         if preferred_model and preferred_provider:
-            candidates = [(preferred_provider, preferred_model)] + [
+            preferred = [(preferred_provider, preferred_model)]
+            candidates = preferred + [
                 pair for pair in candidates
                 if pair != (preferred_provider, preferred_model)
             ]
+        board = _read_json(self.leaderboard_path, {})
+        model_ratings = board.get("models_by_id", {})
+        preferred_pair = (
+            (preferred_provider, preferred_model)
+            if preferred_provider and preferred_model else None
+        )
+        if preferred_provider:
+            preferred_candidates = [
+                pair for pair in candidates
+                if pair[0] == preferred_provider
+                and (preferred_model is None or pair == preferred_pair)
+            ]
+        else:
+            preferred_candidates = []
+        remaining_candidates = [
+            (index, pair) for index, pair in enumerate(candidates)
+            if pair not in preferred_candidates
+        ]
+        def candidate_rating(item):
+            provider, model = item[1]
+            try:
+                return float(model_ratings.get(
+                    "{}/{}".format(provider, model), {}
+                ).get("rating", board.get(provider, {}).get("rating", 1000)))
+            except (TypeError, ValueError):
+                return 1000.0
+        remaining_candidates.sort(
+            key=lambda item: (-candidate_rating(item), item[0])
+        )
+        candidates = preferred_candidates + [
+            pair for _, pair in remaining_candidates
+        ]
         failures = []
         invalid_patch_providers = set()
         for provider, model in candidates:
             if provider in invalid_patch_providers:
+                continue
+            if not provider_is_configured(provider):
+                failures.append("{} is not configured".format(provider))
                 continue
             if time.time() < self._cooldown_until(provider):
                 failures.append("{} is cooling down".format(provider))
@@ -485,6 +940,7 @@ class AIRouter:
                 if expected_patch_target is not None and not _is_valid_patch_response(
                     answer, expected_patch_target, allow_handoff
                 ):
+                    self._put_cooldown(provider)
                     invalid_patch_providers.add(provider)
                     failures.append(
                         "{}: response did not contain a valid patch for {!r}".format(
@@ -493,6 +949,8 @@ class AIRouter:
                     )
                     continue
                 self._cache(cache_key, provider, model, answer)
+                self.last_provider = provider
+                self.last_model = model
                 return answer
             except RouterError as error:
                 failures.append("{}: {}".format(provider, error))
@@ -519,7 +977,7 @@ class AIRouter:
                     score,
                     _domain(task, paths),
                     candidate_override=[
-                        ("groq", "llama-3.1-8b-instant"),
+                        ("groq", "openai/gpt-oss-20b"),
                         ("gemini", "gemini-3.5-flash-lite"),
                     ],
                     timeout=0.9,
@@ -551,6 +1009,135 @@ class AIRouter:
             _write_json(self.leaderboard_path, board)
             return rating
 
+    def record_submodel_result(self, provider, model, difficulty, success,
+                               another_ai_solved=False):
+        """Update an ELO entry for one provider/model pair after verified work."""
+        with _STATE_LOCK:
+            board = _read_json(self.leaderboard_path, {})
+            ratings = board.setdefault("models_by_id", {})
+            key = "{}/{}".format(provider, model)
+            entry = ratings.get(key, {})
+            rating = float(entry.get("rating", 1000))
+            if success:
+                rating += 2 if difficulty <= 3 else 5 if difficulty <= 7 else 12
+            elif difficulty <= 3:
+                rating -= 5
+            elif difficulty <= 7:
+                rating -= 2
+            elif another_ai_solved:
+                rating -= 0.5
+            entry.update({
+                "provider": provider,
+                "model": model,
+                "rating": rating,
+                "wins": int(entry.get("wins", 0)) + int(success),
+                "losses": int(entry.get("losses", 0)) + int(not success),
+            })
+            ratings[key] = entry
+            _write_json(self.leaderboard_path, board)
+            return rating
+
+    def submodels(self, category=None, exclude_family=None):
+        load_env()
+        specs = copy.deepcopy(SUBMODEL_SPECS)
+        if provider_is_configured("openrouter"):
+            specs.extend(discover_openrouter_free_models())
+        board = _read_json(self.leaderboard_path, {})
+        ratings = board.get("models_by_id", {})
+        active = []
+        seen = set()
+        for spec in specs:
+            key = (spec["provider"], spec["model"])
+            if key in seen:
+                continue
+            seen.add(key)
+            if category and category not in spec["categories"]:
+                continue
+            if exclude_family and spec["family"] == exclude_family:
+                continue
+            if not provider_is_configured(spec["provider"]):
+                continue
+            if self._cooldown_until(spec["provider"]) > time.time():
+                continue
+            limit = spec.get("daily_limit", DAILY_MODEL_LIMITS.get(key))
+            calls = _daily_call_count(*key)
+            if limit is not None and calls >= limit:
+                continue
+            entry = ratings.get("{}/{}".format(*key), {})
+            active.append({
+                **spec,
+                "rating": float(entry.get("rating", 1000)),
+                "daily_calls": calls,
+                "daily_limit": limit,
+            })
+        return active
+
+    def route_submodel(self, category, exclude_family=None, fastest=False,
+                       fallback_to_same_family=False, exclude_model=None):
+        candidates = self.submodels(category, exclude_family)
+        if exclude_model:
+            candidates = [
+                candidate for candidate in candidates
+                if (candidate["provider"], candidate["model"]) != exclude_model
+            ]
+        if not candidates and exclude_family and fallback_to_same_family:
+            candidates = [
+                candidate for candidate in self.submodels(category)
+                if candidate["family"] == exclude_family
+                and (candidate["provider"], candidate["model"]) != exclude_model
+            ]
+        if not candidates:
+            raise RouterError(
+                "No configured, available sub-model for category {!r}.".format(category)
+            )
+        if fastest:
+            selected = min(
+                candidates,
+                key=lambda spec: (spec["latency_rank"], -spec["rating"]),
+            )
+        else:
+            selected = max(
+                candidates,
+                key=lambda spec: (spec["rating"], -spec["latency_rank"]),
+            )
+        return selected
+
+    def submodel_status(self):
+        load_env()
+        specs = copy.deepcopy(SUBMODEL_SPECS)
+        if provider_is_configured("openrouter"):
+            specs.extend(discover_openrouter_free_models())
+        board = _read_json(self.leaderboard_path, {})
+        ratings = board.get("models_by_id", {})
+        result = []
+        seen = set()
+        for spec in specs:
+            key = (spec["provider"], spec["model"])
+            if key in seen:
+                continue
+            seen.add(key)
+            limit = spec.get("daily_limit", DAILY_MODEL_LIMITS.get(key))
+            calls = _daily_call_count(*key)
+            result.append({
+                **spec,
+                "configured": provider_is_configured(spec["provider"]),
+                "cooldown_until": self._cooldown_until(spec["provider"]),
+                "daily_calls": calls,
+                "daily_limit": limit,
+                "rating": float(
+                    ratings.get("{}/{}".format(*key), {}).get("rating", 1000)
+                ),
+                "quota_remaining": (
+                    max(0, limit - calls) if limit is not None else None
+                ),
+                "active": (
+                    provider_is_configured(spec["provider"])
+                    and self._cooldown_until(spec["provider"]) <= time.time()
+                    and (limit is None or calls < limit)
+                ),
+            })
+        return result
+
     def route(self, difficulty, task="", paths=()):
         candidates = _provider_candidates(difficulty, _domain(task, paths))
         board = _read_json(self.leaderboard_path, {})
@@ -569,7 +1156,7 @@ class AIRouter:
             if provider in seen:
                 continue
             seen.add(provider)
-            if not os.environ.get(KEY_NAMES[provider], "").strip():
+            if not provider_is_configured(provider):
                 continue
             if self._cooldown_until(provider) > time.time():
                 continue
@@ -590,7 +1177,7 @@ class AIRouter:
 def check_api_keys(request_fn=None, max_calls=6, dry_run=False):
     """Validate configured credentials using non-generation model-list GET endpoints."""
     if not 0 <= int(max_calls) <= _MAX_CALLS:
-        raise ValueError("max_calls must be between 0 and 6.")
+        raise ValueError("max_calls must be between 0 and {}.".format(_MAX_CALLS))
     load_env()
     request_fn = request_fn or _http_json
     endpoints = {
@@ -599,6 +1186,10 @@ def check_api_keys(request_fn=None, max_calls=6, dry_run=False):
         "deepseek": "https://api.deepseek.com/models",
         "openai": "https://api.openai.com/v1/models",
         "openrouter": "https://openrouter.ai/api/v1/models",
+        "github": "https://models.github.ai/catalog/models",
+        "nvidia": "https://integrate.api.nvidia.com/v1/models",
+        "sambanova": "https://api.sambanova.ai/v1/models",
+        "cerebras": "https://api.cerebras.ai/v1/models",
     }
     results = {}
     calls = 0
@@ -606,6 +1197,11 @@ def check_api_keys(request_fn=None, max_calls=6, dry_run=False):
         key = os.environ.get(env_name, "").strip()
         if not key:
             results[provider] = "skipped (unset)"
+            continue
+        if provider == "cloudflare" and not os.environ.get(
+            "CLOUDFLARE_ACCOUNT_ID", ""
+        ).strip():
+            results[provider] = "skipped (CLOUDFLARE_ACCOUNT_ID unset)"
             continue
         if dry_run:
             results[provider] = "skipped (dry-run)"
@@ -615,6 +1211,15 @@ def check_api_keys(request_fn=None, max_calls=6, dry_run=False):
             continue
         if provider == "gemini":
             url = "https://generativelanguage.googleapis.com/v1beta/models?" + urllib.parse.urlencode({"key": key})
+            headers = _auth_headers(provider, key)
+        elif provider == "cloudflare":
+            account_id = urllib.parse.quote(
+                os.environ["CLOUDFLARE_ACCOUNT_ID"].strip(), safe=""
+            )
+            url = (
+                "https://api.cloudflare.com/client/v4/accounts/"
+                + account_id + "/ai/models"
+            )
             headers = _auth_headers(provider, key)
         else:
             url = endpoints[provider]
