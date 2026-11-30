@@ -1079,7 +1079,7 @@
 - `src/hexapod_core/__init__.py`
 - `src/hexapod_core/comms/bridge_protocol.py` -> def encode_packet, def _crc16_ccitt, def apply_watchdog_failsafe
 - `src/hexapod_core/homelab/__init__.py`
-- `src/hexapod_core/homelab/vision_planner.py` -> def plan_homelab_command
+- `src/hexapod_core/homelab/vision_planner.py` -> def _clamp, def plan_homelab_command
 - `src/hexapod_core/policies/__init__.py`
 - `src/hexapod_core/policies/base.py` -> class ResidualPolicy, def predict_residual
 - `src/hexapod_core/policies/pico_champion.py` -> class PicoChampionPolicy, def predict_residual, def predict
@@ -1121,7 +1121,7 @@
 - `tools/daily_release.py` -> def scan_overlaps, def _choose_target, def _council_prompt, def _run_pytest, def _snapshot_release, def consolidate, def main
 - `tools/dashboard.html`
 - `tools/dashboard.py` -> def next_omni_name, def load_stats, def save_run_stat, def _judge_path, def _wave_model_names, def _set_process, def _run_judge, def _summarize_judge
-- `tools/export_omni_pico.py` -> def export_policy_weights
+- `tools/export_omni_pico.py` -> def _forward_29_18, def export_policy_weights
 - `tools/focused_reflex_study.py` -> def _config_for_trial, def _train_trial, def _stop_after_current_trial, def _seed_evaluations, def _summary_by_policy, def _candidate_rank, def _top_five_study, def _previous_distilled_score
 - `tools/mcp_bridge.py` -> def call_llm, def send
 - `tools/mcp_swarm_server.py` -> def _router, def _decode_json_object, def swarm_decompose, def _reject_protected_target, def swarm_delegate, def _writer_from_context, def _family_for_writer, def swarm_audit

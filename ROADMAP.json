@@ -1,6 +1,6 @@
 {
   "version": 1,
-  "updated_at": "2026-11-30T00:40:45.296081+00:00",
+  "updated_at": "2026-11-30T00:50:22.433492+00:00",
   "provider_policy": {
     "daily_call_limits": {
       "standard": 200,
@@ -16,12 +16,12 @@
       "gemini/gemini-3.5-flash-lite": 1
     },
     "2026-11-30": {
-      "openrouter/openrouter/free": 3,
-      "gemini/gemini-3.5-flash-lite": 3,
-      "groq/openai/gpt-oss-120b": 4
+      "openrouter/openrouter/free": 6,
+      "gemini/gemini-3.5-flash-lite": 4,
+      "groq/openai/gpt-oss-120b": 7
     }
   },
-  "total_tokens_spent": 240756,
+  "total_tokens_spent": 259515,
   "steps": [
     {
       "id": "terrain-slope-curriculum",
@@ -265,10 +265,10 @@
       ],
       "max_tokens_budget": 25000,
       "status": "done",
-      "tokens_spent": 6750,
-      "winning_provider": "groq",
-      "audit_provider": "gemini",
-      "notes": "----------------------------------------------------------------- Traceback (most recent call last): ; Paused for retry: Checkpoint verification failed: test_plan_homelab_command_bounds_velocity (test_vision_planner.VisionPlannerTests.test_plan_homelab_command_bounds_velocity) ... ok ====================================================================== FAIL: test_checkpoint_resumption_skips_done_step_and_resumes_audit (test_autonomous_loop.AutonomousLoopTests.test_checkpoint_resumption_skips_done_; Paused for retry: Checkpoint verification failed: test_plan_homelab_command_bounds_velocity (test_vision_planner.VisionPlannerTests.test_plan_homelab_command_bounds_velocity) ... ok ====================================================================== FAIL: test_checkpoint_resumption_skips_done_step_and_resumes_audit (test_autonomous_loop.AutonomousLoopTests.test_checkpoint_resumption_skips_done_; Audited by gemini; rejected improvement: Replacement must contain one valid target function..",
+      "tokens_spent": 5797,
+      "winning_provider": "gemini",
+      "audit_provider": null,
+      "notes": "No function diff was produced.",
       "checkpoint_phase": null,
       "elo_recorded_provider": "groq"
     },
@@ -293,10 +293,10 @@
       ],
       "max_tokens_budget": 25000,
       "status": "done",
-      "tokens_spent": 1886,
+      "tokens_spent": 2396,
       "winning_provider": "groq",
-      "audit_provider": "gemini",
-      "notes": "Audited by gemini; rejected improvement: Replacement must contain one valid target function..",
+      "audit_provider": null,
+      "notes": "No function diff was produced.",
       "checkpoint_phase": null,
       "elo_recorded_provider": "groq"
     },
@@ -320,7 +320,7 @@
       ],
       "max_tokens_budget": 25000,
       "status": "done",
-      "tokens_spent": 1731,
+      "tokens_spent": 2011,
       "winning_provider": "groq",
       "audit_provider": null,
       "notes": "No function diff was produced.",
@@ -348,10 +348,10 @@
       ],
       "max_tokens_budget": 25000,
       "status": "done",
-      "tokens_spent": 4302,
+      "tokens_spent": 4180,
       "winning_provider": "groq",
-      "audit_provider": "gemini",
-      "notes": "Audited by gemini; rejected improvement: Replacement must contain one valid target function..",
+      "audit_provider": null,
+      "notes": "No function diff was produced.",
       "checkpoint_phase": null,
       "elo_recorded_provider": "groq"
     },

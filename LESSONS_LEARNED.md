@@ -1,7 +1,3 @@
-- Failed reset on src\hexapod_core\sim\env_omni_hexapod.py: Replacement must contain one valid target function.
-- terrain-slope-curriculum: No function diff was produced.
-- imu-tof-step-height: No function diff was produced.
-- omni-rough-terrain-benchmark: Blocked: Sandbox validation failed: Expected SEARCH/REPLACE patch, got: 'We need to implement one atomic function replacement for this roadmap step. The task: extend deterministic omni benchmark to cover rough terrain and slope cases'; No function diff was produced.
 - chassis-co-design-sweep: Paused for retry: No eligible provider/model for review at difficulty 9: groq/llama-3.3-70b-versatile: cooling down until 2026-11-29T22:57:28.347061+00:00; groq/qwen-2.5-coder-32b: cooling down until 2026-11-29T22:57:28.347061+00:00; deepseek/deepseek-chat: cooling down until 2026-11-29T22:54:41.881470+00:00; deepseek/deepseek-reasoner: cooling down until 2026-11-29T22:54:41.881470+00:00; mistral/; Audited by gemini; rejected improvement: Patch must replace the complete requested function only..
 - boost-omni-yaw-and-reverse: Audited by gemini; rejected improvement: Patch must replace the complete requested function only..
 - Failed compute_omni_cpg_base on src\hexapod_core\sim\env_omni_hexapod.py: openrouter: No provider succeeded: openrouter: Provider response did not contain a text answer.; deepseek is cooling down; deepseek is cooling dow
@@ -13,3 +9,7 @@
 - homelab-vision-planner: No function diff was produced.
 - test-homelab-vision-planner: Audited by gemini; rejected improvement: Replacement must contain one valid target function..
 - overnight-architecture-review: Audited by groq; no improvement accepted.
+- omni-pico-exporter: No function diff was produced.
+- test-omni-pico-exporter: No function diff was produced.
+- homelab-vision-planner: No function diff was produced.
+- test-homelab-vision-planner: No function diff was produced.
