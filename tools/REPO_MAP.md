@@ -428,6 +428,7 @@
 - `runs/omni_v15/omni_v15.judge.json`
 - `runs/omni_v15/omni_v15.metrics.json`
 - `runs/omni_v15/omni_v15.zip`
+- `runs/omni_v15/omni_v15_checkpoints/omni_v15_60264592_steps.zip`
 - `runs/omni_v15/omni_v15_checkpoints/omni_v15_60264600_steps.zip`
 - `runs/omni_v15/omni_v15_checkpoints/omni_v15_60514608_steps.zip`
 - `runs/omni_v15/omni_v15_checkpoints/omni_v15_60764616_steps.zip`
@@ -1110,6 +1111,7 @@
 - `tests/test_official_judge.py` -> class ZeroPolicy, def predict, class OfficialJudgeTests, def test_runs_ten_deterministic_scenarios_and_writes_csv, def make_env, def test_rejects_empty_scenarios
 - `tests/test_omni_env.py` -> class OmniHexapodEnvTests, def test_observation_commands_and_exact_torque_cap, def test_cpg_modulates_direction_and_scales_swing_lift, def test_episode_samples_all_commands_deterministically_and_is_not_shortened, def test_rejects_out_of_range_commands
 - `tests/test_omni_judge.py` -> class ZeroPolicy, def predict, class RecordingPolicy, def __init__, def predict, class OmniJudgeTests, def test_runs_five_reproducible_modes_and_checks_both_turn_directions, def test_direction_switch_is_visible_to_policy_on_first_switched_step
+- `tests/test_track_benchmark.py` -> class TrackBenchmarkTests, def test_point_to_segment_and_camera_fov, def test_run_circuit_benchmark_sim_to_real_pipeline
 - `tests/test_train_omni.py` -> class FakeVecEnv, def __init__, def seed, def close, class FakeVecNormalize, def __init__, def load, def seed
 - `tests/test_vision_planner.py` -> class VisionPlannerTests, def test_plan_homelab_command_bounds_velocity
 - `tools/ai_router.py` -> class RouterError, class InvalidPatchResponse, def _is_valid_patch_response, def load_env, def _read_json, def _write_json, def provider_is_configured, def _daily_call_count
@@ -1129,6 +1131,7 @@
 - `tools/run_hil_benchmark.py` -> class MpremoteError, def _find_port, def _mpremote, def _device_has_module, def _read_until, def _read_response, def _verify_watchdog_reset, def _observations
 - `tools/sensor_ablation.py` -> def run_sensor_ablation
 - `tools/smart_agent.py` -> class PatchError, def _check_frozen_path, def _safe_path, def _function_matches, def _function_node, def extract_context, def parse_exact_patch, def _append_unittest_import
+- `tools/track_benchmark.py` -> def point_to_segment_distance, def project_world_to_camera, def _quat_to_yaw, def _load_policy, def run_circuit_benchmark, def main
 - `tools/train_omni_sanity.py` -> def _default_workers, def _select_device, def _linear_schedule, def schedule, class _TerrainOmniHexapodEnv, def reset, def _make_training_env, class _EntropyDecayCallback
 - `tools/update_map.py`
 - `tools/verify_cpp_champion.py` -> def _vcvars_path, def _compile, def _observations, def _expected_pulses, def _run_host_tests, def _run_benchmark, def main

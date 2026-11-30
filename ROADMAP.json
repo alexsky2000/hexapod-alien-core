@@ -1,6 +1,6 @@
 {
   "version": 1,
-  "updated_at": "2026-11-30T00:50:22.433492+00:00",
+  "updated_at": "2026-11-30T01:28:07.245590+00:00",
   "provider_policy": {
     "daily_call_limits": {
       "standard": 200,
@@ -16,12 +16,12 @@
       "gemini/gemini-3.5-flash-lite": 1
     },
     "2026-11-30": {
-      "openrouter/openrouter/free": 6,
-      "gemini/gemini-3.5-flash-lite": 4,
+      "openrouter/openrouter/free": 8,
+      "gemini/gemini-3.5-flash-lite": 5,
       "groq/openai/gpt-oss-120b": 7
     }
   },
-  "total_tokens_spent": 259515,
+  "total_tokens_spent": 268151,
   "steps": [
     {
       "id": "terrain-slope-curriculum",
@@ -390,6 +390,82 @@
       "winning_provider": "openrouter",
       "audit_provider": "groq",
       "notes": "Audited by groq; no improvement accepted.",
+      "checkpoint_phase": null,
+      "elo_recorded_provider": "openrouter"
+    },
+    {
+      "id": "homelab-track-benchmark",
+      "title": "Implement run_circuit_benchmark in tools/track_benchmark.py with strict sequential checkpoint gates, point_to_segment_distance track corridor disqualification (anti-shortcut), obstacle collision checks, 70-deg FOV camera projection, plan_homelab_command, encode_packet CRC16, latency queue + packet drops, and apply_watchdog_failsafe(200ms)",
+      "category": "physics",
+      "difficulty": 6,
+      "mode": "read_only_review",
+      "target_file": "tools/track_benchmark.py",
+      "target_function": "run_circuit_benchmark",
+      "review_files": [
+        "src/hexapod_core/sim/env_omni_hexapod.py",
+        "src/hexapod_core/sim/sensor_suite.py",
+        "src/hexapod_core/sim/omni_judge.py",
+        "src/hexapod_core/comms/bridge_protocol.py",
+        "tools/export_omni_pico.py",
+        "src/hexapod_core/homelab/vision_planner.py",
+        "tools/dashboard.py",
+        "tools/ai_router.py"
+      ],
+      "output_file": "CODE_REVIEW_NOTES.md",
+      "task": "In READ-ONLY REVIEW MODE, audit each listed module one by one without editing source files. Write a structured, prioritized critique to CODE_REVIEW_NOTES.md covering strengths, bottlenecks, concrete code improvements, and next humanoid-PoC upgrades. Include per-module findings and an overall prioritized action list.",
+      "verify_cmd": [
+        "python",
+        "-m",
+        "unittest",
+        "discover",
+        "-s",
+        "tests",
+        "-v"
+      ],
+      "max_tokens_budget": 25000,
+      "status": "blocked",
+      "tokens_spent": 2169,
+      "winning_provider": null,
+      "audit_provider": null,
+      "notes": "Blocked: Unsupported handoff target: code_review",
+      "checkpoint_phase": null,
+      "elo_recorded_provider": "openrouter"
+    },
+    {
+      "id": "test-homelab-track-benchmark",
+      "title": "Implement unit tests in tests/test_track_benchmark.py verifying point_to_segment_distance, off-track shortcut disqualification, watchdog failsafe under 60% packet drop, and MG90S torque <= 84.5%",
+      "category": "code",
+      "difficulty": 4,
+      "mode": "read_only_review",
+      "target_file": "tests/test_track_benchmark.py",
+      "target_function": "test_run_circuit_benchmark_sim_to_real_pipeline",
+      "review_files": [
+        "src/hexapod_core/sim/env_omni_hexapod.py",
+        "src/hexapod_core/sim/sensor_suite.py",
+        "src/hexapod_core/sim/omni_judge.py",
+        "src/hexapod_core/comms/bridge_protocol.py",
+        "tools/export_omni_pico.py",
+        "src/hexapod_core/homelab/vision_planner.py",
+        "tools/dashboard.py",
+        "tools/ai_router.py"
+      ],
+      "output_file": "CODE_REVIEW_NOTES.md",
+      "task": "In READ-ONLY REVIEW MODE, audit each listed module one by one without editing source files. Write a structured, prioritized critique to CODE_REVIEW_NOTES.md covering strengths, bottlenecks, concrete code improvements, and next humanoid-PoC upgrades. Include per-module findings and an overall prioritized action list.",
+      "verify_cmd": [
+        "python",
+        "-m",
+        "unittest",
+        "discover",
+        "-s",
+        "tests",
+        "-v"
+      ],
+      "max_tokens_budget": 25000,
+      "status": "in_progress",
+      "tokens_spent": 6467,
+      "winning_provider": null,
+      "audit_provider": null,
+      "notes": "Paused for retry: No model succeeded: openrouter: No provider succeeded: openrouter: Provider request failed (TimeoutError).; gemini: No provider succeeded: gemini: response did not contain a valid patch for 'test_run_circuit_benchmark_sim_to_real_pipeline'",
       "checkpoint_phase": null,
       "elo_recorded_provider": "openrouter"
     }
