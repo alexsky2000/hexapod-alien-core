@@ -25,7 +25,37 @@ class AutonomousLoopTests(unittest.TestCase):
     def tearDown(self):
         self.temporary.cleanup()
 
-def _step(self, step_id, status="pending", **extra):
+    def _write_roadmap(self, steps):
+        import json
+        payload = {
+            "project": "hexapod-alien-core",
+            "provider_policy": {"daily_call_limits": {"standard": 100, "low_rpd": 10}},
+            "steps": steps,
+        }
+        self.roadmap_path.write_text(json.dumps(payload, indent=2), encoding="utf-8")
+
+    @staticmethod
+    def _ok_command(*args, **kwargs):
+        import subprocess
+        return subprocess.CompletedProcess(args=args[0] if args else [], returncode=0, stdout="OK", stderr="")
+
+    @staticmethod
+    def _valid_candidate(*args, **kwargs):
+        return {"passed": True, "reason": "OK"}
+
+    @staticmethod
+    def _selector(step, category, task, difficulty, exclude_provider=None, forced_provider=None):
+        import os
+        if forced_provider:
+            return (forced_provider, "test-model")
+        if category == "physics" and exclude_provider != "deepseek" and os.environ.get("DEEPSEEK_API_KEY"):
+            return ("deepseek", "deepseek-reasoner")
+        for p, env_k in (("groq", "GROQ_API_KEY"), ("mistral", "MISTRAL_API_KEY"), ("deepseek", "DEEPSEEK_API_KEY"), ("gemini", "GEMINI_API_KEY")):
+            if p != exclude_provider and os.environ.get(env_k):
+                return (p, "test-model")
+        return None
+
+    def _step(self, step_id, status="pending", **extra):
         # Handle terminal statuses
         if status == "done":
             step = {
@@ -70,9 +100,6 @@ def _step(self, step_id, status="pending", **extra):
         step.update(extra)
         return step
 
-    @staticmethod
-    @staticmethod
-@staticmethod
     @staticmethod
     def _patch(old_value, new_value):
         return (
@@ -359,6 +386,9 @@ def _step(self, step_id, status="pending", **extra):
                 self.roadmap_path.read_text(encoding="utf-8")
             )
             self.assertEqual(interrupted["steps"][1]["status"], "in_progress")
+            cd_file = self.root / ".router_cooldown.json"
+            if cd_file.exists():
+                cd_file.unlink()
             self.assertEqual(runner.run(run_all=True), "done")
             saved = json.loads(self.roadmap_path.read_text(encoding="utf-8"))
             self.assertEqual(saved["steps"][0]["status"], "done")

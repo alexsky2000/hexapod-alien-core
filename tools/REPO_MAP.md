@@ -1,6 +1,7 @@
 # Live Repo Map (Auto-Generated)
 
 - `.agent_cache.json`
+- `.clinerules`
 - `.env`
 - `.env.example`
 - `.github/copilot-instructions.md`
@@ -41,6 +42,7 @@
 - `archive_legacy_29d/models/variant_b_600k_20261128T051741Z.zip`
 - `archive_legacy_29d/models/variant_b_600k_20261128T052036Z.zip`
 - `archive_legacy_29d/models/variant_b_600k_20261128T052538Z.zip`
+- `CODE_REVIEW_NOTES.md`
 - `core_src.txt`
 - `data/baselines/official_record.json`
 - `DECISIONS.md`
@@ -112,9 +114,9 @@
 - `releases/stable_2026-11-28/tools/watch_champion.py` -> def _make_environment, def _watch, def main
 - `repo_snapshot.txt`
 - `ROADMAP.json`
+- `run_tests.py`
 - `runs/ai_failures.json`
 - `runs/ai_leaderboard.json`
-- `runs/ai_provider_quotas.json`
 - `runs/bench_history.json`
 - `runs/dashboard.html`
 - `runs/dashboard_live.log`
@@ -1075,7 +1077,9 @@
 - `runs/variant_b/summary.csv`
 - `runs_summary.txt`
 - `src/hexapod_core/__init__.py`
-- `src/hexapod_core/comms/bridge_protocol.py` -> def encode_packet, def _crc16_ccitt
+- `src/hexapod_core/comms/bridge_protocol.py` -> def encode_packet, def _crc16_ccitt, def apply_watchdog_failsafe
+- `src/hexapod_core/homelab/__init__.py`
+- `src/hexapod_core/homelab/vision_planner.py` -> def plan_homelab_command
 - `src/hexapod_core/policies/__init__.py`
 - `src/hexapod_core/policies/base.py` -> class ResidualPolicy, def predict_residual
 - `src/hexapod_core/policies/pico_champion.py` -> class PicoChampionPolicy, def predict_residual, def predict
@@ -1095,9 +1099,11 @@
 - `src/hexapod_core.egg-info/SOURCES.txt`
 - `src/hexapod_core.egg-info/top_level.txt`
 - `tests/test_ai_router.py` -> class AIRouterTests, def test_patch_parser_accepts_fenced_exact_blocks_and_full_functions, def test_patch_parser_extracts_requested_function_from_surrounding_prose, def test_full_function_patch_replaces_only_the_requested_function, def test_missing_module_function_is_appended, def test_missing_test_method_is_appended_to_its_class, def test_apply_and_validate_support_indented_class_methods, def test_exact_patch_preserves_windows_line_endings
-- `tests/test_autonomous_loop.py` -> class AutonomousLoopTests, def setUp, def tearDown, def _step, def _write_roadmap, def _selector, def _valid_candidate, def _ok_command
+- `tests/test_autonomous_loop.py` -> class AutonomousLoopTests, def setUp, def tearDown, def _write_roadmap, def _ok_command, def _valid_candidate, def _selector, def _step
+- `tests/test_bridge_protocol.py` -> class TestBridgeProtocol, def _crc16_ccitt, def _decode_packet, def test_command_telemetry_round_trips, def test_crc16_rejection, def test_malformed_lengths, def test_watchdog_neutral_stance_ramp, def test_watchdog_heartbeat_reset
 - `tests/test_controller_variants.py` -> class ControllerVariantTests, def test_cpg_phase_offsets_preserve_action_shape_and_default_gait, def test_cpg_rejects_invalid_phase_offsets, def test_per_joint_residual_scale_limits_hip_steering, def test_per_joint_residual_scale_requires_18_finite_values, def test_yaw_kp_applies_opposite_hip_bias_by_side, def test_torque_limiter_caps_leg_actuator_force, def test_variants_keep_reference_policy_interface
 - `tests/test_dashboard.py` -> def _trial, class DashboardTests, def test_wave_names_increment_an_existing_omni_version, def test_next_name_scans_folders_and_files_but_ignores_archives, def test_verified_champion_falls_back_to_best_eligible_evaluated_omni, def test_training_waves_resume_previous_model_and_judge_every_wave, class Process, def wait
+- `tests/test_export_omni_pico.py` -> class ExportOmniPicoTests, def test_export_policy_weights_parity
 - `tests/test_hil_tools.py` -> def _load_firmware_module, class HilToolsTests, def setUpClass, def test_embedded_firmware_weights_match_champion_in_radians, def test_firmware_rejects_malformed_and_non_finite_observations, def test_dashboard_summarizes_progress_load_and_failures, def test_champion_viewer_uses_policy_config_and_optional_bumps
 - `tests/test_mcp_swarm.py` -> class MCPProviderFleetTests, def test_registry_contains_nine_free_provider_families, def test_missing_keys_disable_providers_and_cloudflare_requires_account_id, def test_cloudflare_and_nvidia_use_provider_specific_compatible_urls, def test_openrouter_discovery_filters_and_caches_free_coding_models, def request, def test_gemini_low_rpd_quota_is_strict_and_persisted, def test_compact_context_keeps_target_and_removes_unrelated_bodies
 - `tests/test_night_arena.py` -> class NightArenaTests, def test_trial_hip_ratio_scales_only_hip_residuals, def test_curriculum_uses_explicit_two_thirds_flat_split, def test_trial_variant_can_enable_bumps_for_fine_tuning, def test_pruning_keeps_only_ten_highest_scoring_admissible_models, def test_stop_flag_requests_exit_after_current_trial, def test_low_disk_space_requests_safe_stop_at_five_gigabytes, def test_stop_callback_finishes_current_trial_then_stops
@@ -1105,14 +1111,17 @@
 - `tests/test_omni_env.py` -> class OmniHexapodEnvTests, def test_observation_commands_and_exact_torque_cap, def test_cpg_modulates_direction_and_scales_swing_lift, def test_episode_samples_all_commands_deterministically_and_is_not_shortened, def test_rejects_out_of_range_commands
 - `tests/test_omni_judge.py` -> class ZeroPolicy, def predict, class RecordingPolicy, def __init__, def predict, class OmniJudgeTests, def test_runs_five_reproducible_modes_and_checks_both_turn_directions, def test_direction_switch_is_visible_to_policy_on_first_switched_step
 - `tests/test_train_omni.py` -> class FakeVecEnv, def __init__, def seed, def close, class FakeVecNormalize, def __init__, def load, def seed
+- `tests/test_vision_planner.py` -> class VisionPlannerTests, def test_plan_homelab_command_bounds_velocity
 - `tools/ai_router.py` -> class RouterError, class InvalidPatchResponse, def _is_valid_patch_response, def load_env, def _read_json, def _write_json, def provider_is_configured, def _daily_call_count
+- `tools/architecture_review.py` -> def architecture_review
 - `tools/arena_failsafe.py` -> def stop_reason, def write_status, class StopState, def __init__, def poll, class TrialProgressCallback, def __init__, def _on_step
 - `tools/auto_debate.py` -> def consult, def main
 - `tools/auto_fix.py` -> def extract_target_from_traceback, def repair_runtime_error, def main
-- `tools/autonomous_loop.py` -> class TokenBudgetExceeded, def __init__, class RoadmapError, class NoDailyQuotaRemaining, def _read_json, def _write_json, def _today, def _validate_roadmap
+- `tools/autonomous_loop.py` -> class TokenBudgetExceeded, class RoadmapError, def _read_json, def _write_json, def _today, def _validate_roadmap, def load_roadmap, def _safe_target
 - `tools/daily_release.py` -> def scan_overlaps, def _choose_target, def _council_prompt, def _run_pytest, def _snapshot_release, def consolidate, def main
 - `tools/dashboard.html`
 - `tools/dashboard.py` -> def next_omni_name, def load_stats, def save_run_stat, def _judge_path, def _wave_model_names, def _set_process, def _run_judge, def _summarize_judge
+- `tools/export_omni_pico.py` -> def export_policy_weights
 - `tools/focused_reflex_study.py` -> def _config_for_trial, def _train_trial, def _stop_after_current_trial, def _seed_evaluations, def _summary_by_policy, def _candidate_rank, def _top_five_study, def _previous_distilled_score
 - `tools/mcp_bridge.py` -> def call_llm, def send
 - `tools/mcp_swarm_server.py` -> def _router, def _decode_json_object, def swarm_decompose, def _reject_protected_target, def swarm_delegate, def _writer_from_context, def _family_for_writer, def swarm_audit

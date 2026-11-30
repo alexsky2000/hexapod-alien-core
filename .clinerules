@@ -1,1 +1,6 @@
-"Always use the hexapod-free-swarm MCP tools (swarm_decompose, swarm_delegate, swarm_audit, swarm_status) to delegate sub-tasks and cross-audit changes with our free models. Never modify pico_champion.py, official_judge.py, runs/omni_v14/omni_v14.zip, or the 84.5% MG90S torque cap. Always verify changes with .\.venv\Scripts\python.exe -m unittest discover -s tests -v."
+# Hexapod Alien-Tech Rules (Pico 2 W / MG90S -> Humanoid)
+- **Hardware & Safety Guardrails:** Never modify `pico_champion.py`, `official_judge.py`, `runs/omni_v14/omni_v14.zip`, `firmware/hal_actuator.h`, or the `84.5%` MG90S torque limit without `[HUMAN CHECK REQUIRED]`.
+- **Architecture & Physics:** Use SI units ONLY (`rad`, `rad/s`, `Nm`) in high-level RL/kinematics. Keep residual policy compatible with `29 inputs -> tanh -> 18 outputs` at `50 Hz` (`clock_hz: 1.8`, `residual_scale: 0.14`). Zero dynamic heap allocation (`malloc`/`new`) inside C++ real-time loops.
+- **Token Economy:** Read ONLY the specific target files needed before editing (avoid scanning large logs or `archive/`). Output minimal, clean edits.
+- **Verification:** After any code edit, run `.\.venv\Scripts\python.exe -m unittest discover -s tests -v` (and `.\.venv\Scripts\python.exe tools\update_map.py` if functions changed).
+- **Free Swarm Policy:** Use ONLY `:free` or local free-tier models. Never call paid models or expose API keys/secrets in prompts. When `hexapod-free-swarm` MCP is enabled, use `swarm_delegate` and `swarm_audit` for multi-step subtasks.
